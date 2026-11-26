@@ -319,11 +319,11 @@ lightwalletd:
     # EDGE CONTRACT: this backend must answer non-gRPC `OPTIONS /` with 415 and
     # /healthz with 200/503 (the Fly HAProxy edge health-checks `expect 415`).
     # Don't add a website / change the 415 response here while an HAProxy edge checks it.
-    # NOTE: v0.6.2 limits requests being received to 32 server-wide. Behind an ingress that is
+    # NOTE: since v0.6.2 it limits requests being received to 32 server-wide. Behind an ingress that is
     # one or two connections, so raise it with additionalArgs: [--max-concurrent-recv, "128"].
     repository: electriccoinco/lightwalletd
-    tag: v0.6.2
-    hash: 75e5742df686094556abef66e69c37bc114de23a0706712aee324f332ca52951
+    tag: v0.6.3
+    hash: 40d72a159150e152e099f888c154077273babb21ade60b2281ab932b7d2c752e
     pullPolicy: IfNotPresent
 
   # Parallel ingestor tuning (env vars). Empty = binary defaults (workers=8, window=64).
