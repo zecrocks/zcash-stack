@@ -1,28 +1,38 @@
 {{- if .Values.zaino.enabled }}
+{{- $cfg := .Values.zaino.config }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: {{ .Values.zaino.name }}-config
 data:
   zainod.toml: |
-    backend = "fetch"
-    network = "{{ if eq (include "zcash-stack.testnet" $) "true" }}Testnet{{ else }}Mainnet{{ end }}"
+    network = "{{ if eq (include "zcash-stack.testnet" $) "true" }}PubTestnet{{ else }}Mainnet{{ end }}"
 
-    [grpc_settings]
+    # The validator runs in its own pod, so its state dir can't be read directly.
+    [validator]
+    kind = "zcash_rpc"
+    rpc_address = "{{ .Values.zaino.rpcService }}:{{ if eq (include "zcash-stack.testnet" $) "true" }}18232{{ else }}8232{{ end }}"
+
+    [indexes]
+    set = "{{ $cfg.indexes.set }}"
+    enable = {{ $cfg.indexes.enable | toJson }}
+    disable = {{ $cfg.indexes.disable | toJson }}
+    delete_stale = {{ $cfg.indexes.deleteStale }}
+
+    [persistence]
+    path = "/app/data"
+
+    [serve]
+    stream_timeout_secs = {{ $cfg.serve.streamTimeoutSecs }}
+    stream_channel_size = {{ $cfg.serve.streamChannelSize }}
+
+    [serve.grpc]
     listen_address = "0.0.0.0:{{ .Values.zaino.service.port }}"
 
-    [validator_settings]
-    validator_jsonrpc_listen_address = "{{ .Values.zaino.rpcService }}:{{ if eq (include "zcash-stack.testnet" $) "true" }}18232{{ else }}8232{{ end }}"
+    [serve.grpc.limits]
+    concurrency_limit_per_connection = {{ $cfg.serve.limits.concurrencyPerConnection }}
+    max_concurrent_streams = {{ $cfg.serve.limits.maxConcurrentStreams }}
 
-    [service]
-    timeout = {{ .Values.zaino.config.service.timeout }}
-    channel_size = {{ .Values.zaino.config.service.channelSize }}
-
-    [storage.cache]
-    capacity = {{ .Values.zaino.config.cache.capacity }}
-    shard_power = {{ .Values.zaino.config.cache.shardPower }}
-
-    [storage.database]
-    path = "/app/data"
-    size = {{ .Values.zaino.config.dbSize }}
+    [admin]
+    listen_address = "0.0.0.0:{{ .Values.zaino.adminPort }}"
 {{- end }}

@@ -1,5 +1,6 @@
 {{- if .Values.zaino.enabled }}
 {{- $port := .Values.zaino.service.port }}
+{{- $admin := .Values.zaino.adminPort }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -18,10 +19,16 @@ spec:
     metadata:
       labels:
         app: {{ .Values.zaino.name }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/zaino-configmap.yaml") . | sha256sum }}
     spec:
-      # The zingodevops/zaino image runs as its own user "container_user" (uid/gid 1000)
-      # and refuses root; fsGroup 1000 makes the data PVC group-writable for it.
+      # The zaino image runs as its own user "container_user" (uid/gid 1000) and refuses
+      # root; fsGroup 1000 makes the data PVC group-writable for it.
       enableServiceLinks: false
+      {{- with .Values.zaino.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- include "zcash-stack.podSecurityContext" (dict "uid" 1000 "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.zaino.topologySpread "name" .Values.zaino.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
@@ -58,51 +65,71 @@ spec:
         ports:
         - containerPort: {{ $port }}
           name: grpc
+        - containerPort: {{ $admin }}
+          name: admin
         volumeMounts:
         - name: data
           mountPath: /app/data
         - name: config
           mountPath: /app/config
-        {{- if .Values.zaino.probes.startup.enabled }}
+        {{- with .Values.zaino.probes.startup }}
+        {{- if .enabled }}
         startupProbe:
-          {{- if eq .Values.zaino.probes.startup.type "grpc" }}
+          {{- if eq .type "http" }}
+          httpGet:
+            path: /readyz
+            port: {{ $admin }}
+          {{- else if eq .type "grpc" }}
           grpc:
             port: {{ $port }}
           {{- else }}
           tcpSocket:
             port: {{ $port }}
           {{- end }}
-          periodSeconds: {{ .Values.zaino.probes.startup.periodSeconds }}
-          timeoutSeconds: {{ .Values.zaino.probes.startup.timeoutSeconds }}
-          failureThreshold: {{ .Values.zaino.probes.startup.failureThreshold }}
+          periodSeconds: {{ .periodSeconds }}
+          timeoutSeconds: {{ .timeoutSeconds }}
+          failureThreshold: {{ .failureThreshold }}
         {{- end }}
-        {{- if .Values.zaino.probes.readiness.enabled }}
+        {{- end }}
+        {{- with .Values.zaino.probes.readiness }}
+        {{- if .enabled }}
         readinessProbe:
-          {{- if eq .Values.zaino.probes.readiness.type "grpc" }}
+          {{- if eq .type "http" }}
+          httpGet:
+            path: /readyz
+            port: {{ $admin }}
+          {{- else if eq .type "grpc" }}
           grpc:
             port: {{ $port }}
           {{- else }}
           tcpSocket:
             port: {{ $port }}
           {{- end }}
-          periodSeconds: {{ .Values.zaino.probes.readiness.periodSeconds }}
-          timeoutSeconds: {{ .Values.zaino.probes.readiness.timeoutSeconds }}
-          failureThreshold: {{ .Values.zaino.probes.readiness.failureThreshold }}
-          successThreshold: {{ .Values.zaino.probes.readiness.successThreshold }}
+          periodSeconds: {{ .periodSeconds }}
+          timeoutSeconds: {{ .timeoutSeconds }}
+          failureThreshold: {{ .failureThreshold }}
+          successThreshold: {{ .successThreshold }}
         {{- end }}
-        {{- if .Values.zaino.probes.liveness.enabled }}
+        {{- end }}
+        {{- with .Values.zaino.probes.liveness }}
+        {{- if .enabled }}
         livenessProbe:
-          {{- if eq .Values.zaino.probes.liveness.type "grpc" }}
+          {{- if eq .type "http" }}
+          httpGet:
+            path: /livez
+            port: {{ $admin }}
+          {{- else if eq .type "grpc" }}
           grpc:
             port: {{ $port }}
           {{- else }}
           tcpSocket:
             port: {{ $port }}
           {{- end }}
-          periodSeconds: {{ .Values.zaino.probes.liveness.periodSeconds }}
-          timeoutSeconds: {{ .Values.zaino.probes.liveness.timeoutSeconds }}
-          failureThreshold: {{ .Values.zaino.probes.liveness.failureThreshold }}
-          successThreshold: {{ .Values.zaino.probes.liveness.successThreshold }}
+          periodSeconds: {{ .periodSeconds }}
+          timeoutSeconds: {{ .timeoutSeconds }}
+          failureThreshold: {{ .failureThreshold }}
+          successThreshold: {{ .successThreshold }}
+        {{- end }}
         {{- end }}
         resources:
           {{- toYaml .Values.zaino.resources | nindent 10 }}

@@ -48,15 +48,16 @@ services:
 
   init-zaino-perms:
     image: busybox:latest
-    command: sh -c "mkdir -p /var/cache/zaino-cache && chown -R 2003:2003 /var/cache/zaino-cache"
+    command: sh -c "chown -R 1000:1000 /app/data"
     volumes:
-      - zaino-data:/var/cache/zaino-cache
+      - zaino-data:/app/data
     user: "root"
 
   zaino:
-    image: emersonian/zcash-zaino:0.1.2-zr4
+    # NOTE: our build of umbriel-sys/zaino zainod-0.11.0-rc.2 (no TLS, with /readyz).
+    image: emersonian/zcash-zaino:0.11.0-rc.2-no-tls
     container_name: zaino
-    command: ["--config", "/etc/zaino/zaino.toml"]
+    command: ["start", "--config", "/app/config/zainod.toml"]
     ports:
       - "8137:8137" # GRPC port for lightwallet client connections.
     depends_on:
@@ -65,9 +66,8 @@ services:
       zebra:
         condition: service_started
     volumes:
-      - ./configs/zaino.toml:/etc/zaino/zaino.toml:ro
-      - zaino-data:/var/cache/zaino-cache
-    user: "2003:2003"
+      - ./configs/zaino.toml:/app/config/zainod.toml:ro
+      - zaino-data:/app/data
     restart: unless-stopped
 
 configs:

@@ -489,11 +489,15 @@ zaino:
   name: zaino
   rpcService: zebra
   image:
-    # The `-no-tls` variant, which the chart's plaintext gRPC wiring needs.
-    repository: zingodevops/zaino
-    tag: 0.8.0-no-tls
-    hash: 8aa3104dbfca18077c9b8e9dbfac54e6dabc4e4679afb7cf919066d8f0a599b9
+    # umbriel-sys/zaino zainod-0.11.0-rc.2, built from its docker/Dockerfile with
+    # no_tls_with_prometheus (plaintext gRPC + /readyz). Upstream publishes no image yet.
+    repository: emersonian/zcash-zaino
+    tag: 0.11.0-rc.2-no-tls
+    hash: ed3aa24377c6b7187ba38e5ffacb5ce0801ca578787726abbe14f5a1d9165dcd
     pullPolicy: IfNotPresent
+  # /livez, /readyz and /metrics. The probes use it.
+  adminPort: 9998
+  nodeSelector: {}
 
   replicas: 1
   podManagementPolicy: Parallel
@@ -507,7 +511,8 @@ zaino:
   storageClassName: ""
   volumes:
     data:
-      size: 40Gi
+      # mainnet lightclient index is ~36GiB, full ~59GiB
+      size: 80Gi
 
   service:
     type: ClusterIP
@@ -518,25 +523,28 @@ zaino:
       cpu: 250m
       memory: 1Gi
     limits:
-      memory: 6Gi
+      # peaks near 8GiB building the mainnet lightclient set, ~18GiB for full
+      memory: 12Gi
 
+  # http = the admin /readyz and /livez. /readyz passes once zaino serves, while
+  # indexes still build (the validator answers for them).
   probes:
     startup:
       enabled: true
-      type: tcpSocket          # tcpSocket | grpc
+      type: http               # http | tcpSocket | grpc
       periodSeconds: 10
       timeoutSeconds: 5
       failureThreshold: 60
     readiness:
       enabled: true
-      type: tcpSocket          # tcpSocket | grpc
+      type: http
       periodSeconds: 10
       timeoutSeconds: 5
       failureThreshold: 3
       successThreshold: 1
     liveness:
       enabled: true
-      type: tcpSocket          # tcpSocket | grpc
+      type: http
       periodSeconds: 30
       timeoutSeconds: 5
       failureThreshold: 5
@@ -544,13 +552,19 @@ zaino:
 
   additionalArgs: []
   config:
-    dbSize: 128            # [storage.database] size: LMDB map cap in GiB
-    service:
-      timeout: 30
-      channelSize: 32
-    cache:
-      capacity: 10000
-      shardPower: 4
+    indexes:
+      set: lightclient       # lightclient | zcash_rpc | full | empty
+      enable: []             # e.g. [history_tree]
+      disable: []
+      deleteStale: true      # false keeps indexes the set no longer names
+    serve:
+      streamTimeoutSecs: 30
+      streamChannelSize: 32
+      # NOTE: per connection, and behind an ingress every client shares a few
+      # connections, so these are well above the binary defaults (32 / 64).
+      limits:
+        concurrencyPerConnection: 256
+        maxConcurrentStreams: 512
 
   ingress:
     enabled: true
