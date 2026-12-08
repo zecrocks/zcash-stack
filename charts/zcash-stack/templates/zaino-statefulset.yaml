@@ -62,6 +62,10 @@ spec:
           {{- with .Values.zaino.additionalArgs }}
             {{- toYaml . | nindent 10 }}
           {{- end}}
+        env:
+        # NOTE: the entrypoint exports a loopback default for this, which wins over the config file.
+        - name: ZAINO_ADMIN__LISTEN_ADDRESS
+          value: "0.0.0.0:{{ $admin }}"
         ports:
         - containerPort: {{ $port }}
           name: grpc
