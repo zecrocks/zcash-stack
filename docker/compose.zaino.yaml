@@ -54,8 +54,8 @@ services:
     user: "root"
 
   zaino:
-    # NOTE: our build of umbriel-sys/zaino zainod-0.11.0-rc.2 (no TLS, with /readyz).
-    image: emersonian/zcash-zaino:0.11.0-rc.2-no-tls
+    # NOTE: our build of umbriel-sys/zaino zainod-0.11.0 (no TLS, with /readyz).
+    image: emersonian/zcash-zaino:0.11.0-no-tls
     container_name: zaino
     command: ["start", "--config", "/app/config/zainod.toml"]
     ports:

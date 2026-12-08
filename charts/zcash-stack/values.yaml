@@ -489,11 +489,11 @@ zaino:
   name: zaino
   rpcService: zebra
   image:
-    # umbriel-sys/zaino zainod-0.11.0-rc.2, built from its docker/Dockerfile with
+    # umbriel-sys/zaino zainod-0.11.0, built from its docker/Dockerfile with
     # no_tls_with_prometheus (plaintext gRPC + /readyz). Upstream publishes no image yet.
     repository: emersonian/zcash-zaino
-    tag: 0.11.0-rc.2-no-tls
-    hash: ed3aa24377c6b7187ba38e5ffacb5ce0801ca578787726abbe14f5a1d9165dcd
+    tag: 0.11.0-no-tls
+    hash: d88534b95227ca20fd14c3ba7cfa752842981b893898a1b593ad3bfb0279f1c0
     pullPolicy: IfNotPresent
   # /livez, /readyz and /metrics. The probes use it.
   adminPort: 9998
