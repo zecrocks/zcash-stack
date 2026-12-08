@@ -633,8 +633,8 @@ dnsSeeder:
     whenUnsatisfiable: ScheduleAnyway
   image:
     repository: zfnd/dnsseeder
-    tag: v1.8.0
-    hash: 8a61870699281899f2655c7c04312e81f5a193adf8d0ec725b41b913677050af
+    tag: v1.9.1
+    hash: 4bec6d928daf9dec602f4c88c3dff3d2ff86735420821a7e0ae9fb77ef189f6f
     pullPolicy: IfNotPresent
   # Servable peers per zone required for /ready (ZEEDER__HEALTH__READY_THRESHOLD).
   # zeeder's own default is 1, which lets a pod with a SINGLE servable peer stay in the
