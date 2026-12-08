@@ -590,8 +590,8 @@ tor:
   hiddenServicePort: 443
   image:
     repository: osminogin/tor-simple
-    tag: 0.4.9.17
-    hash: 46111caf16b334e556d90d504352adecba78408b68c88c2a3045e475ce857b34
+    tag: 0.4.9.18
+    hash: 66ef601cad46f8058aaf5f5ce99844bf3ac02754696d283a71cb3e3b7caaad3d
     pullPolicy: Always
 
   storageClassName: ""
