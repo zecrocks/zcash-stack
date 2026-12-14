@@ -168,8 +168,8 @@ zakura:
     # ZakuradConfig is deny_unknown_fields, so check the config parses before
     # bumping. Also ships zakura-prune-state / zakura-rollback-state.
     repository: zakuracore/zakura
-    tag: 1.9.3
-    hash: 4a83b6701f6ac655bd09ee8ab051814638680da807a66148e4193c6d02e3ab00
+    tag: 1.10.0
+    hash: 984265446e90b9b8a12ad9f4834161314a0b29cfd185660a2ec55ad5abd29b31
     pullPolicy: IfNotPresent
 
   # Each replica is a full node with its own PVC. Scale for redundancy, not load.
