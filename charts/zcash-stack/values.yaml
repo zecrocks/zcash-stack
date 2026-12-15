@@ -47,8 +47,8 @@ zebra:
   testnet: false
   image:
     repository: zfnd/zebra
-    tag: 7.2.0
-    hash: 1584e661f3aecfc29e7e2f815ea83629dac7b7dec09bb30ef58cfb97d3d43492
+    tag: 8.0.0
+    hash: f067b780eb416e7cfd0b0e36f9c84a690e396e6c6a9959431a2f479ef4564571
     pullPolicy: IfNotPresent
 
   # Each replica is a full node with its own PVC. Scale for redundancy, not load.
