@@ -322,8 +322,8 @@ lightwalletd:
     # NOTE: since v0.6.2 it limits requests being received to 32 server-wide. Behind an ingress that is
     # one or two connections, so raise it with additionalArgs: [--max-concurrent-recv, "128"].
     repository: electriccoinco/lightwalletd
-    tag: v0.6.3
-    hash: 40d72a159150e152e099f888c154077273babb21ade60b2281ab932b7d2c752e
+    tag: v0.7.0
+    hash: 7b85f1503cccbe3f20715f13252b540fe7e411f359c590f84ee93e7047edbbfe
     pullPolicy: IfNotPresent
 
   # Parallel ingestor tuning (env vars). Empty = binary defaults (workers=8, window=64).
