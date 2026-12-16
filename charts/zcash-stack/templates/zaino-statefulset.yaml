@@ -10,8 +10,7 @@ spec:
   replicas: {{ .Values.zaino.replicas }}
   podManagementPolicy: {{ .Values.zaino.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zaino.minReadySeconds | default 0 }}
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.zaino | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.zaino.name }}
@@ -25,9 +24,8 @@ spec:
       # The zaino image runs as its own user "container_user" (uid/gid 1000) and refuses
       # root; fsGroup 1000 makes the data PVC group-writable for it.
       enableServiceLinks: false
-      {{- with .Values.zaino.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.zaino "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
       {{- end }}
       {{- include "zcash-stack.podSecurityContext" (dict "uid" 1000 "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.zaino.topologySpread "name" .Values.zaino.name) | nindent 6 }}

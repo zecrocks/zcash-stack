@@ -112,10 +112,20 @@ zebra:
 
   # CPU request kept at 350m to satisfy Autopilot's mem:CPU ratio at 2Gi mem.
   # CPU limit omitted so zebra can burst during sync.
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
+
   resources:
     requests:
       cpu: 350m
-      memory: 2Gi
+      # NOTE: a synced mainnet node runs at a 1-2.5Gi working set.
+      memory: 3Gi
     limits:
       memory: 8Gi
 
@@ -253,12 +263,21 @@ zakura:
     sessionAffinity: ClientIP
     publishNotReadyAddresses: false
 
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
+
   resources:
     requests:
       cpu: 350m
-      memory: 2Gi
+      # NOTE: mainnet zakura keeps 4-11Gi of state in page cache on top of ~1.5Gi heap.
+      memory: 4Gi
     limits:
-      memory: 8Gi
+      memory: 12Gi
 
   # zakura serves /ready and /healthy on :8081. NOTE: the health server is disabled
   # unless [health] listen_addr is set, which the chart always renders.
@@ -361,6 +380,15 @@ lightwalletd:
   service:
     type: ClusterIP
     port: 9067
+
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
 
   resources:
     requests:
@@ -518,6 +546,14 @@ zaino:
     type: ClusterIP
     port: 8137
 
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
+
   resources:
     requests:
       cpu: 250m
@@ -598,6 +634,15 @@ tor:
   volumes:
     data:
       size: 1Gi
+
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
 
   resources:
     requests:
@@ -702,6 +747,14 @@ dnsSeeder:
   # zeeder idles tiny but the ops docs cite 100-200Mi under real load + full peer
   # sets. Request >= steady-state so QoS is stable; limit gives OOM headroom. No CPU
   # limit (burstable). cpu:mem request ratio stays under Autopilot's 6.5 GiB/vCPU.
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  nodeSelector: {}
+  tolerations: []
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
+
   resources:
     requests:
       cpu: 100m
@@ -858,6 +911,14 @@ zecd:
   log:
     level: info
     format: json
+
+  # Canary an image on the highest ordinals first: pods below the partition keep the old revision.
+  updateStrategy:
+    partition: 0
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
 
   resources:
     requests:

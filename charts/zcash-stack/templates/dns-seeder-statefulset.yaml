@@ -10,8 +10,7 @@ spec:
   serviceName: {{ .Values.dnsSeeder.name }}-headless
   replicas: {{ .Values.dnsSeeder.replicas }}
   podManagementPolicy: Parallel
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.dnsSeeder | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.dnsSeeder.name }}
@@ -38,6 +37,9 @@ spec:
               topologyKey: {{ .Values.dnsSeeder.antiAffinity.topologyKey }}
       {{- end }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.dnsSeeder "affinity" (not .Values.dnsSeeder.antiAffinity.enabled)) | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if not .Values.global.fsGroup.enabled }}
       initContainers:
       {{- include "zcash-stack.setPermissionsInitContainer" (dict

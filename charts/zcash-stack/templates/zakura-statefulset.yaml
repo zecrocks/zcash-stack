@@ -13,8 +13,7 @@ spec:
   replicas: {{ .Values.zakura.replicas }}
   podManagementPolicy: {{ .Values.zakura.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zakura.minReadySeconds | default 0 }}
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.zakura | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.zakura.name }}
@@ -34,9 +33,8 @@ spec:
       {{- /* The image starts as root and setpriv-drops to 10001, so no runAsUser here. */}}
       {{- include "zcash-stack.podSecurityContext" (dict "uid" 10001 "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.zakura.topologySpread "name" .Values.zakura.name) | nindent 6 }}
-      {{- with .Values.zakura.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.zakura "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
       {{- end }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
       initContainers:

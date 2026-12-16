@@ -8,8 +8,7 @@ spec:
   replicas: {{ .Values.zebra.replicas }}
   podManagementPolicy: {{ .Values.zebra.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zebra.minReadySeconds | default 0 }}
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.zebra | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.zebra.name }}
@@ -29,6 +28,9 @@ spec:
       {{- include "zcash-stack.podSecurityContext" (dict "uid" 2001 "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.zebra.topologySpread "name" .Values.zebra.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.zebra "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       initContainers:
       {{- if and .Values.zebra.p2pPublic.enabled (eq .Values.zebra.p2pPublic.externalAddrFrom "nodeExternalIP") }}
       # Read this pod's node ExternalIP so zebra can advertise a reachable P2P address.

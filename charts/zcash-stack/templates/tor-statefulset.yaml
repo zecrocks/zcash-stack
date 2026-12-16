@@ -6,8 +6,7 @@ metadata:
 spec:
   serviceName: {{ .Values.tor.name }}-service
   replicas: 1
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.tor | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.tor.name }}
@@ -17,6 +16,9 @@ spec:
         app: {{ .Values.tor.name }}
     spec:
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.tor "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       initContainers:
       # Tor needs its hidden-service dir at 0700, which fsGroup can't do.
       - name: init-perms

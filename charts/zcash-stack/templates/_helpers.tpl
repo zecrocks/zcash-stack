@@ -377,3 +377,45 @@ imagePullSecrets:
 {{- end }}
 {{- end }}
 {{- end -}}
+
+{{/*
+StatefulSet updateStrategy. cfg.updateStrategy.partition > 0 holds pods with an ordinal below it on the
+old revision, so a new image can be canaried on the highest ordinals first.
+*/}}
+{{- define "zcash-stack.updateStrategy" -}}
+updateStrategy:
+  type: RollingUpdate
+  {{- with (.updateStrategy).partition }}
+  rollingUpdate:
+    partition: {{ . }}
+  {{- end }}
+{{- end }}
+
+{{/*
+Optional pod scheduling fields shared by the workloads: nodeSelector, tolerations, affinity,
+priorityClassName, terminationGracePeriodSeconds. Pass "affinity" false where the template renders its
+own affinity block.
+*/}}
+{{- define "zcash-stack.podScheduling" -}}
+{{- $cfg := .cfg -}}
+{{- with $cfg.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with $cfg.tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- if (ne .affinity false) }}
+{{- with $cfg.affinity }}
+affinity:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+{{- with $cfg.priorityClassName }}
+priorityClassName: {{ . }}
+{{- end }}
+{{- with $cfg.terminationGracePeriodSeconds }}
+terminationGracePeriodSeconds: {{ . }}
+{{- end }}
+{{- end }}

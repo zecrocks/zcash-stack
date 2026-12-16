@@ -10,8 +10,7 @@ spec:
   replicas: {{ .Values.zecd.replicas }}
   podManagementPolicy: {{ .Values.zecd.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zecd.minReadySeconds | default 0 }}
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.zecd | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.zecd.name }}
@@ -23,9 +22,8 @@ spec:
       {{- include "zcash-stack.podSecurityContext" (dict "uid" 10001 "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.zecd.topologySpread "name" .Values.zecd.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
-      {{- with .Values.zecd.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.zecd "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
       {{- end }}
       initContainers:
       {{- if not .Values.global.fsGroup.enabled }}

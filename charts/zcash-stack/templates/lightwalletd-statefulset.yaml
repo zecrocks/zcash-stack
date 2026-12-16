@@ -9,8 +9,7 @@ spec:
   replicas: {{ .Values.lightwalletd.replicas }}
   podManagementPolicy: {{ .Values.lightwalletd.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.lightwalletd.minReadySeconds | default 0 }}
-  updateStrategy:
-    type: RollingUpdate
+  {{- include "zcash-stack.updateStrategy" .Values.lightwalletd | nindent 2 }}
   selector:
     matchLabels:
       app: {{ .Values.lightwalletd.name }}
@@ -22,6 +21,9 @@ spec:
       {{- include "zcash-stack.podSecurityContext" (dict "uid" 2002 "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.lightwalletd.topologySpread "name" .Values.lightwalletd.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.lightwalletd "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       initContainers:
       {{- if .Values.lightwalletd.initSnapshot.enabled }}
       {{- include "zcash-stack.restoreInitContainer" (dict
