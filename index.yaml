@@ -2,6 +2,15 @@ apiVersion: v1
 entries:
   zcash-stack:
   - apiVersion: v2
+    created: "2026-12-18T21:28:01.060322087Z"
+    description: Zcash integrated with a light wallet daemon and block explorer
+    digest: 7ca75578a7383460f82d6cc4d9c6dffc8edd0b466321f4c475dd668a4d188229
+    name: zcash-stack
+    type: application
+    urls:
+    - https://github.com/zecrocks/zcash-stack/releases/download/zcash-stack-0.4.21/zcash-stack-0.4.21.tgz
+    version: 0.4.21
+  - apiVersion: v2
     created: "2026-12-16T21:52:27.559901689Z"
     description: Zcash integrated with a light wallet daemon and block explorer
     digest: 1edc7cdef373c7338ef7019e06ce6d5bec5fca9ba3e0eb367786b7afb5c85308
@@ -604,4 +613,4 @@ entries:
     urls:
     - https://github.com/emersonian/zcash-stack/releases/download/zcash-stack-0.0.2/zcash-stack-0.0.2.tgz
     version: 0.0.2
-generated: "2026-12-16T21:52:27.56006168Z"
+generated: "2026-12-18T21:28:01.060603814Z"
