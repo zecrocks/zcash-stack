@@ -16,8 +16,10 @@ metadata:
   {{- end }}
 spec:
   type: {{ $s.type }}
+  {{- if ne $s.type "ClusterIP" }}
   # Cluster, not Local: Local drops the external UDP path on the GKE target-pool LB.
   externalTrafficPolicy: {{ $s.externalTrafficPolicy }}
+  {{- end }}
   {{- with $s.loadBalancerIP }}
   loadBalancerIP: {{ . | quote }}
   {{- end }}
@@ -42,7 +44,9 @@ metadata:
   {{- end }}
 spec:
   type: {{ $s.type }}
+  {{- if ne $s.type "ClusterIP" }}
   externalTrafficPolicy: {{ $s.externalTrafficPolicy }}
+  {{- end }}
   {{- with $s.loadBalancerIP }}
   loadBalancerIP: {{ . | quote }}
   {{- end }}

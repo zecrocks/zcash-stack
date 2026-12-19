@@ -9,6 +9,7 @@ spec:
     app: {{ .Values.zaino.name }}
   ports:
     - protocol: TCP
+      appProtocol: kubernetes.io/h2c
       port: {{ .Values.zaino.service.port }}
-      targetPort: 8137
-{{- end }} 
+      targetPort: grpc
+{{- end }}
