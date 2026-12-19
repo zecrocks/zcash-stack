@@ -35,6 +35,23 @@ imageCredentials:
   password: ""
   email: ""
 
+# Gateway API v1 routes for enabled workloads. The Gateway and TLS are managed separately.
+# Each route can override the common parentRefs and hostnames.
+gatewayApi:
+  enabled: false
+  parentRefs: []
+  hostnames: []
+  grpc:
+    lightwalletd:
+      enabled: false
+    zaino:
+      enabled: false
+  http:
+    explorer:
+      enabled: false
+    webzjs:
+      enabled: false
+
 # RPC credentials for lightwalletd / zaino / explorer to reach the backend node.
 rpc:
   credentials:
