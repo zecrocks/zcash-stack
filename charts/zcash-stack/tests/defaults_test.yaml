@@ -1,0 +1,120 @@
+suite: chart defaults and StatefulSet scheduling
+templates:
+  - templates/lightwalletd-statefulset.yaml
+  - templates/lightwalletd-configmap.yaml
+  - templates/lightwalletd-service.yaml
+  - templates/lightwalletd-ingress.yaml
+  - templates/zebra-configmap.yaml
+  - templates/zebra-statefulset.yaml
+  - templates/zakura-configmap.yaml
+  - templates/zakura-statefulset.yaml
+  - templates/zaino-configmap.yaml
+  - templates/zaino-statefulset.yaml
+  - templates/zecd-configmap.yaml
+  - templates/zecd-statefulset.yaml
+  - templates/dns-seeder-statefulset.yaml
+  - templates/explorer-deployment.yaml
+  - templates/tor-configmap.yaml
+  - templates/tor-statefulset.yaml
+  - templates/grpcweb-configmap.yaml
+  - templates/grpcweb-deployment.yaml
+  - templates/webzjs-deployment.yaml
+tests:
+  - it: renders lightwalletd resources under default values
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/lightwalletd-statefulset.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/lightwalletd-configmap.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/lightwalletd-service.yaml
+      - hasDocuments:
+          count: 1
+        template: templates/lightwalletd-ingress.yaml
+
+  - it: renders no documents for opt-in workloads under default values
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/zebra-statefulset.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/zakura-statefulset.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/zaino-statefulset.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/zecd-statefulset.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/dns-seeder-statefulset.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/explorer-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/tor-statefulset.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/grpcweb-deployment.yaml
+      - hasDocuments:
+          count: 0
+        template: templates/webzjs-deployment.yaml
+
+  - it: renders updateStrategy.partition and podScheduling on zebra
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.updateStrategy.partition: 1
+      zebra.nodeSelector:
+        workload: chain
+      zebra.tolerations:
+        - key: dedicated
+          operator: Equal
+          value: zcash
+          effect: NoSchedule
+      zebra.affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: topology.kubernetes.io/zone
+                    operator: In
+                    values: [us-east1-b]
+      zebra.priorityClassName: high-priority
+      zebra.terminationGracePeriodSeconds: 60
+    asserts:
+      - equal:
+          path: spec.updateStrategy.rollingUpdate.partition
+          value: 1
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            workload: chain
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: high-priority
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 60
+
+  - it: renders dnsSeeder affinity when antiAffinity is disabled
+    template: templates/dns-seeder-statefulset.yaml
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.antiAffinity.enabled: false
+      dnsSeeder.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+    asserts:
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
