@@ -419,3 +419,39 @@ priorityClassName: {{ . }}
 terminationGracePeriodSeconds: {{ . }}
 {{- end }}
 {{- end }}
+
+{{- define "zcash-stack.rpcCredentialEnv" -}}
+{{- $overrides := .overrides | default dict -}}
+{{- if not (hasKey $overrides .userEnv) }}
+- name: {{ .userEnv }}
+  {{- if .secret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .secret | quote }}
+      key: {{ .credentials.usernameKey | quote }}
+  {{- else }}
+  value: "unused"
+  {{- end }}
+{{- end }}
+{{- if not (hasKey $overrides .passwordEnv) }}
+- name: {{ .passwordEnv }}
+  {{- if .secret }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .secret | quote }}
+      key: {{ .credentials.passwordKey | quote }}
+  {{- else }}
+  value: "unused"
+  {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "zcash-stack.rpcSecretName" -}}
+{{- with .Values.rpc.credentials -}}
+{{- if .existingSecret -}}
+{{ .existingSecret }}
+{{- else if or .rpcUser .rpcPassword -}}
+{{ printf "%s-node-rpc" $.Release.Name }}
+{{- end -}}
+{{- end -}}
+{{- end -}}

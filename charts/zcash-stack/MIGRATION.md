@@ -1,3 +1,22 @@
+# Migrating to Secret-backed RPC and explorer credentials
+
+`lightwalletd-configmap.yaml` has been removed, and hardcoded defaults for
+`rpc.credentials.rpcUser`, `rpc.credentials.rpcPassword`, and
+`explorer.env.SECRET_KEY_BASE` have been removed from `values.yaml`.
+
+- **Existing `rpcUser` / `rpcPassword` values continue to work:** when
+  `rpc.credentials.existingSecret` is empty, the chart creates a
+  `<release>-node-rpc` Secret and references it from `lightwalletd` and
+  `explorer`.
+- **Prefer an existing Secret:** set `rpc.credentials.existingSecret` (and
+  optionally `usernameKey` / `passwordKey`, or `existingSecretKey` to mount a
+  complete `zcash.conf` file).
+- **`explorer` in GitOps (`helm template`):** set
+  `explorer.secretKeyBaseSecret.name` because `lookup` cannot see existing
+  Secrets during offline renders and would regenerate `SECRET_KEY_BASE`.
+- **`lightwalletd` `init-rpc`:** now reads `RPCHOST` and `RPCPORT` env vars so
+  `lightwalletd.extraEnv` overrides apply to the readiness wait as well.
+
 # Migrating to zcash-stack 0.2.0
 
 **0.2.0 removes zcashd support entirely.** zcashd reached end-of-support: v6.20.0 (2026-06-03,

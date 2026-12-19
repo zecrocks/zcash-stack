@@ -324,6 +324,34 @@ no re-sync:
 kubectl delete pod zebra-0
 ```
 
+### Node RPC credentials
+
+`lightwalletd` and `explorer` no longer receive hardcoded RPC credentials from
+`values.yaml` or a plaintext `ConfigMap`. By default, `lightwalletd` sets
+`RPCHOST`, `RPCPORT`, `RPCUSER`, and `RPCPASSWORD` (`"unused"` when no Secret
+is configured), and `init-rpc` waits on the same `RPCHOST` and `RPCPORT`
+(including `lightwalletd.extraEnv` overrides).
+
+To supply credentials from an existing Secret:
+
+```yaml
+rpc:
+  credentials:
+    existingSecret: node-rpc
+    usernameKey: rpc-user
+    passwordKey: rpc-password
+```
+
+To mount a complete `zcash.conf` from an existing Secret instead, also set
+`rpc.credentials.existingSecretKey` to the key holding the file. Setting the
+legacy `rpc.credentials.rpcUser` or `rpc.credentials.rpcPassword` values still
+works and creates a `<release>-node-rpc` Secret when `existingSecret` is empty.
+
+For `explorer`, set `explorer.secretKeyBaseSecret.name` (and optionally `key`)
+to supply a stable Phoenix `SECRET_KEY_BASE`. Otherwise the chart creates or
+reuses `<explorer.name>-key-base` via `lookup`, which requires setting an
+existing Secret when rendering offline with `helm template` or GitOps tools.
+
 ## Kubernetes cheat sheet
 
 ```bash
