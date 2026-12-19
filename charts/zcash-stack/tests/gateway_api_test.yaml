@@ -1,0 +1,152 @@
+suite: opt-in Gateway API v1 routes
+release:
+  name: test
+templates:
+  - gateway-routes.yaml
+  - lightwalletd-ingress.yaml
+tests:
+  - it: keeps Gateway API routes opt-in by default
+    template: gateway-routes.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: leaves default lightwalletd Ingress enabled
+    template: lightwalletd-ingress.yaml
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Ingress
+
+  - it: renders GRPCRoute and Envoy BackendTrafficPolicy for lightwalletd
+    template: gateway-routes.yaml
+    set:
+      gatewayApi:
+        enabled: true
+        parentRefs: [{ name: edge, namespace: gateway-system, sectionName: https }]
+        hostnames: [wallet.example.com]
+        grpc:
+          lightwalletd:
+            enabled: true
+            envoyGateway:
+              requestTimeout: 0s
+      lightwalletd.service.port: 9167
+    asserts:
+      - hasDocuments:
+          count: 2
+      - isAPIVersion:
+          of: gateway.networking.k8s.io/v1
+        documentIndex: 0
+      - isKind:
+          of: GRPCRoute
+        documentIndex: 0
+      - equal:
+          path: spec.parentRefs
+          value: [{ name: edge, namespace: gateway-system, sectionName: https }]
+        documentIndex: 0
+      - equal:
+          path: spec.hostnames
+          value: [wallet.example.com]
+        documentIndex: 0
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value: { name: lightwalletd, port: 9167 }
+        documentIndex: 0
+      - isKind:
+          of: BackendTrafficPolicy
+        documentIndex: 1
+      - equal:
+          path: spec.targetRefs[0]
+          value: { group: gateway.networking.k8s.io, kind: GRPCRoute, name: test-lightwalletd-grpc }
+        documentIndex: 1
+      - equal:
+          path: spec.timeout.http.requestTimeout
+          value: 0s
+        documentIndex: 1
+
+  - it: honors per-route parentRefs and hostnames overrides on zaino
+    template: gateway-routes.yaml
+    set:
+      zaino.enabled: true
+      gatewayApi:
+        enabled: true
+        grpc:
+          zaino:
+            enabled: true
+            parentRefs: [{ name: zaino-edge }]
+            hostnames: [zaino.example.com]
+    asserts:
+      - isKind:
+          of: GRPCRoute
+      - equal:
+          path: spec.parentRefs
+          value: [{ name: zaino-edge }]
+      - equal:
+          path: spec.hostnames
+          value: [zaino.example.com]
+      - equal:
+          path: spec.rules[0].backendRefs[0]
+          value: { name: zaino, port: 8137 }
+
+  - it: renders HTTPRoute for webzjs with grpcweb prefix, rootRoute, and 0s timeout
+    template: gateway-routes.yaml
+    set:
+      webzjs.enabled: true
+      grpcweb.enabled: true
+      grpcweb.rootRoute: /mainnet
+      gatewayApi:
+        enabled: true
+        parentRefs: [{ name: edge }]
+        http:
+          webzjs:
+            enabled: true
+            hostnames: [wallet.example.com]
+    asserts:
+      - isKind:
+          of: HTTPRoute
+      - equal:
+          path: spec.rules[0].matches[0].path
+          value: { type: PathPrefix, value: /mainnet }
+      - contains:
+          path: spec.rules[0].matches
+          content:
+            path: { type: PathPrefix, value: /cash.z.wallet.sdk.rpc.CompactTxStreamer }
+      - equal:
+          path: spec.rules[0].timeouts.request
+          value: 0s
+      - equal:
+          path: spec.rules[0].backendRefs[0].name
+          value: grpcweb
+      - equal:
+          path: spec.rules[1].backendRefs[0].name
+          value: webzjs
+
+  - it: skips routes for disabled workloads
+    template: gateway-routes.yaml
+    set:
+      gatewayApi.enabled: true
+      gatewayApi.grpc.zaino.enabled: true
+      gatewayApi.http.explorer.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: requires parentRefs for an enabled gRPC route
+    template: gateway-routes.yaml
+    set:
+      gatewayApi.enabled: true
+      gatewayApi.grpc.lightwalletd.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: gatewayApi.parentRefs or gatewayApi.grpc.lightwalletd.parentRefs is required
+
+  - it: requires parentRefs for an enabled HTTP route
+    template: gateway-routes.yaml
+    set:
+      explorer.enabled: true
+      gatewayApi.enabled: true
+      gatewayApi.http.explorer.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: gatewayApi.parentRefs or gatewayApi.http.explorer.parentRefs is required

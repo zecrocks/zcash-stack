@@ -1,0 +1,97 @@
+{{- $gateway := .Values.gatewayApi }}
+{{- if $gateway.enabled }}
+{{- $grpcRoutes := list
+  (dict "key" "lightwalletd" "service" .Values.lightwalletd "port" .Values.lightwalletd.service.port "suffix" "grpc")
+  (dict "key" "zaino" "service" .Values.zaino "port" .Values.zaino.service.port "suffix" "grpc") }}
+{{- $httpRoutes := list
+  (dict "key" "explorer" "service" .Values.explorer "port" .Values.explorer.service.port "suffix" "http")
+  (dict "key" "webzjs" "service" .Values.webzjs "port" .Values.webzjs.service.port "suffix" "http") }}
+{{- range $route := $grpcRoutes }}
+{{- $cfg := index $gateway.grpc $route.key }}
+{{- if and $cfg.enabled $route.service.enabled }}
+{{- $parents := $cfg.parentRefs | default $gateway.parentRefs }}
+{{- if not $parents }}
+{{- fail (printf "gatewayApi.parentRefs or gatewayApi.grpc.%s.parentRefs is required" $route.key) }}
+{{- end }}
+{{- $name := printf "%s-%s-%s" $.Release.Name $route.service.name $route.suffix }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: {{ $name }}
+spec:
+  parentRefs:
+    {{- toYaml $parents | nindent 4 }}
+  {{- with ($cfg.hostnames | default $gateway.hostnames) }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - backendRefs:
+        - name: {{ $route.service.name }}
+          port: {{ $route.port }}
+{{- with $cfg.envoyGateway }}
+{{- with .requestTimeout }}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: GRPCRoute
+      name: {{ $name }}
+  timeout:
+    http:
+      requestTimeout: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- range $route := $httpRoutes }}
+{{- $cfg := index $gateway.http $route.key }}
+{{- if and $cfg.enabled $route.service.enabled }}
+{{- $parents := $cfg.parentRefs | default $gateway.parentRefs }}
+{{- if not $parents }}
+{{- fail (printf "gatewayApi.parentRefs or gatewayApi.http.%s.parentRefs is required" $route.key) }}
+{{- end }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ printf "%s-%s-%s" $.Release.Name $route.service.name $route.suffix }}
+spec:
+  parentRefs:
+    {{- toYaml $parents | nindent 4 }}
+  {{- with ($cfg.hostnames | default $gateway.hostnames) }}
+  hostnames:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- if and (eq $route.key "webzjs") $.Values.grpcweb.enabled }}
+    {{- $proxy := $.Values.grpcweb }}
+    - matches:
+        {{- range ($proxy.routes | default (list (dict "path" $proxy.path))) }}
+        - path:
+            type: PathPrefix
+            value: {{ .path | quote }}
+        {{- end }}
+        {{- if $proxy.rootRoute }}
+        - path:
+            type: PathPrefix
+            value: /cash.z.wallet.sdk.rpc.CompactTxStreamer
+        {{- end }}
+      # Wallet sync streams run for minutes; the Gateway default would cut them off.
+      timeouts:
+        request: 0s
+      backendRefs:
+        - name: {{ $proxy.name }}
+          port: {{ $proxy.service.port }}
+    {{- end }}
+    - backendRefs:
+        - name: {{ $route.service.name }}
+          port: {{ $route.port }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -324,6 +324,33 @@ no re-sync:
 kubectl delete pod zebra-0
 ```
 
+### Gateway API (optional)
+
+Set `gatewayApi.enabled: true` to render Gateway API v1 `GRPCRoute` resources
+for `lightwalletd` and `zaino`, and `HTTPRoute` resources for `explorer` and
+`webzjs` (including `grpcweb` prefix and optional `rootRoute` rules with a `0s`
+streaming request timeout). Existing Ingress defaults are unchanged; disable
+`<workload>.ingress.enabled` when replacing an Ingress with a Gateway route.
+
+```yaml
+gatewayApi:
+  enabled: true
+  parentRefs:
+    - name: edge
+      namespace: gateway-system
+      sectionName: https
+  grpc:
+    lightwalletd:
+      enabled: true
+      hostnames: [wallet.example.com]
+      envoyGateway:
+        requestTimeout: 0s
+```
+
+The Gateway and TLS listener are managed separately from this chart. Each route
+can override `parentRefs` and `hostnames`. Setting `envoyGateway.requestTimeout`
+on a gRPC route emits an Envoy Gateway `BackendTrafficPolicy`.
+
 ## Kubernetes cheat sheet
 
 ```bash
