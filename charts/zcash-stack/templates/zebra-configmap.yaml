@@ -45,4 +45,7 @@ data:
     {{- end }}
     [tracing]
     use_color = false
+    {{- with .Values.zebra.extraConfig }}
+    {{- . | nindent 4 }}
+    {{- end }}
 {{- end }}

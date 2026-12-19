@@ -1,0 +1,36 @@
+suite: private Zebra testnet
+templates:
+  - templates/zebra-configmap.yaml
+  - templates/zebra-headless-service.yaml
+tests:
+  - it: keeps headlessService publishNotReadyAddresses unset by default
+    template: templates/zebra-headless-service.yaml
+    set:
+      zebra.enabled: true
+    asserts:
+      - notExists:
+          path: spec.publishNotReadyAddresses
+
+  - it: sets publishNotReadyAddresses when enabled
+    template: templates/zebra-headless-service.yaml
+    set:
+      zebra.enabled: true
+      zebra.headlessService.publishNotReadyAddresses: true
+    asserts:
+      - equal:
+          path: spec.publishNotReadyAddresses
+          value: true
+
+  - it: appends zebra.extraConfig TOML tables to zebrad.toml
+    template: templates/zebra-configmap.yaml
+    set:
+      zebra.enabled: true
+      zebra.testnet: true
+      zebra.extraConfig: |
+        [network.testnet_parameters]
+        network_name = "PrivateTestnet"
+        network_magic = [90, 70, 84, 49]
+    asserts:
+      - matchRegex:
+          path: data["zebrad.toml"]
+          pattern: '\[tracing\]\nuse_color = false\n\[network\.testnet_parameters\]\nnetwork_name = "PrivateTestnet"\nnetwork_magic = \[90, 70, 84, 49\]'

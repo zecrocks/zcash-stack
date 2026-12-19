@@ -1,0 +1,40 @@
+# Three Zebra nodes on a private Testnet in the zcash-private namespace.
+# Change the peer DNS names if you change the namespace or cluster DNS domain.
+# For fresh volumes, follow the chart README to submit the genesis block.
+zebra:
+  enabled: true
+  testnet: true
+  replicas: 3
+
+  initialPeers:
+    - zebra-0.zebra-service.zcash-private.svc.cluster.local:18233
+    - zebra-1.zebra-service.zcash-private.svc.cluster.local:18233
+    - zebra-2.zebra-service.zcash-private.svc.cluster.local:18233
+  headlessService:
+    # Nodes need peer DNS before the startup probe can pass.
+    publishNotReadyAddresses: true
+  probes:
+    readiness:
+      # Blocks are mined on demand, so an idle chain can have an old tip.
+      enforceOnTestnet: false
+  volumes:
+    data:
+      size: 10Gi
+
+  extraConfig: |
+    [network.testnet_parameters]
+    network_name = "PrivateTestnet"
+    # Use a distinct magic for each incompatible custom network.
+    network_magic = [90, 70, 84, 49]
+    slow_start_interval = 0
+    disable_pow = true
+
+    [network.testnet_parameters.activation_heights]
+    # NU6 and all earlier upgrades activate at height 1.
+    NU6 = 1
+
+    [mining]
+    miner_address = "t27eWDgjFYJGVXmzrXeVjnb5J3uXDM9xH9v"
+
+lightwalletd:
+  enabled: false

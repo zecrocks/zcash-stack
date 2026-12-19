@@ -96,6 +96,14 @@ zebra:
   # built-in defaults. host:port strings, e.g. "1.2.3.4:8233".
   initialPeers: []
 
+  # Extra TOML tables appended to zebrad.toml, such as [network.testnet_parameters].
+  # Use table headers and avoid redefining any tables emitted by the chart.
+  extraConfig: ""
+
+  headlessService:
+    # Publish per-pod DNS records before pods are Ready so private peers can bootstrap.
+    publishNotReadyAddresses: false
+
   # "" uses the cluster default StorageClass. Immutable on an existing StatefulSet.
   storageClassName: ""
   volumes:

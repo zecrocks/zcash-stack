@@ -243,6 +243,53 @@ on GKE where nodes may scale up/down before a sync gets going:
 cloud-sdk image (anonymous, no disk staging); `https://` streams with wget on alpine. To
 force a fresh restore, delete the PVC (or the `.snapshot-complete` marker in the data dir).
 
+## Private Zebra test network
+
+Use a custom Testnet for a private chain shared by several pods. Zebra Regtest
+keeps only localhost peers, so Regtest nodes in separate pods cannot peer with
+each other. The [three-node example](examples/zebra-private-testnet.yaml) uses a
+distinct network magic, in-cluster peers, and proof of work disabled.
+
+From the repository root, install the example into a namespace with a default
+StorageClass. If you change the namespace or cluster DNS domain, update the
+peer names in the example.
+
+```bash
+helm upgrade --install zcash-stack charts/zcash-stack \
+  --namespace zcash-private --create-namespace \
+  -f charts/zcash-stack/examples/zebra-private-testnet.yaml \
+  --wait --timeout 5m
+```
+
+`zebra.headlessService.publishNotReadyAddresses` lets the pods resolve each
+other before their startup probes pass. `zebra.extraConfig` appends TOML tables
+to `zebrad.toml`. Include a table header for each table you add and avoid
+redefining tables already emitted by the chart.
+
+On fresh volumes, submit the [Testnet genesis block](examples/testnet-genesis.hex)
+to one pod. Custom Testnets expect genesis to be downloaded from a peer. The
+included block comes from Zebra's Testnet test vectors.
+
+```bash
+printf '{"jsonrpc":"2.0","id":1,"method":"submitblock","params":["%s"]}\n' \
+  "$(cat charts/zcash-stack/examples/testnet-genesis.hex)" | \
+  kubectl -n zcash-private exec -i zebra-0 -c zebra -- \
+  curl -fsS -H 'Content-Type: application/json' \
+  --data-binary @- http://127.0.0.1:18232/
+```
+
+A `null` result means Zebra accepted genesis. The other pods download it from
+their peers. Wait for `getblocktemplate` to return a template before calling
+`generate`. Zebra can take a few seconds to activate its mempool after receiving
+genesis. Run `generate` on one pod to mine to the example's `mining.miner_address`.
+
+```bash
+kubectl -n zcash-private exec zebra-0 -c zebra -- \
+  curl -fsS -H 'Content-Type: application/json' \
+  --data-binary '{"jsonrpc":"2.0","id":1,"method":"generate","params":[10]}' \
+  http://127.0.0.1:18232/
+```
+
 ## Contributing inbound P2P (zebra)
 
 By default nodes only make outbound peer connections. To accept inbound P2P and contribute
