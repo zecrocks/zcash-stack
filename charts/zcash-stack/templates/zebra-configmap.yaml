@@ -1,4 +1,5 @@
 {{- if .Values.zebra.enabled }}
+{{- include "zcash-stack.validateZebraRpcAuth" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -23,7 +24,14 @@ data:
     cache_dir = "/var/cache/zebrad-cache"
     [rpc]
     listen_addr = "0.0.0.0:{{ if .Values.zebra.testnet }}18232{{ else }}8232{{ end }}"
+    {{- if dig "staticAuth" "enabled" false .Values.zebra.rpc }}
     enable_cookie_auth = false
+    {{- else }}
+    enable_cookie_auth = {{ .Values.zebra.rpc.enableCookieAuth }}
+    {{- if .Values.zebra.rpc.enableCookieAuth }}
+    cookie_dir = "/var/run/auth"
+    {{- end }}
+    {{- end }}
     parallel_cpu_threads = 0
     [metrics]
     endpoint_addr = "0.0.0.0:8080"

@@ -69,11 +69,13 @@ spec:
             "stripComponents" .Values.zakura.initSnapshot.stripComponents
             "resumable" .Values.zakura.initSnapshot.resumable
             "sha256" .Values.zakura.initSnapshot.sha256
+            "restricted" (eq (include "zcash-stack.podSecurityRestricted" .) "true")
             "global" .Values.global) | nindent 6 }}
       {{- else if not .Values.global.fsGroup.enabled }}
       {{- include "zcash-stack.setPermissionsInitContainer" (dict
             "uid" "10001"
             "claimName" (printf "%s-data" .Values.zakura.name)
+            "restricted" (eq (include "zcash-stack.podSecurityRestricted" .) "true")
             "global" .Values.global) | nindent 6 }}
       {{- end }}
       containers:

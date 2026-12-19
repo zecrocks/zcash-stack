@@ -24,11 +24,79 @@ Usage:
   {{- include "zcash-stack.podSecurityContext" (dict "uid" 2001 "global" .Values.global) | nindent 6 }}
 */}}
 {{- define "zcash-stack.podSecurityContext" -}}
-{{- if .global.fsGroup.enabled }}
+{{- if and .global.fsGroup.enabled (not .restricted) }}
 securityContext:
   fsGroup: {{ .uid }}
   fsGroupChangePolicy: OnRootMismatch
+{{- else if or .global.fsGroup.enabled .restricted }}
+securityContext:
+  {{- if .global.fsGroup.enabled }}
+  fsGroup: {{ .uid }}
+  fsGroupChangePolicy: OnRootMismatch
+  {{- end }}
+  {{- if .restricted }}
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+  {{- end }}
 {{- end }}
+{{- end -}}
+
+{{/*
+zcash-stack.podSecurityRestricted - "true" when global.podSecurity.restricted is set.
+*/}}
+{{- define "zcash-stack.podSecurityRestricted" -}}
+{{- if dig "podSecurity" "restricted" false .Values.global -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+zcash-stack.restrictedContainerSecurity - Restricted PSS container fields.
+Emits nothing unless .restricted is true. Callers add runAsUser when the image is root.
+*/}}
+{{- define "zcash-stack.restrictedContainerSecurity" -}}
+{{- if .restricted -}}
+runAsNonRoot: true
+allowPrivilegeEscalation: false
+capabilities:
+  drop:
+    - ALL
+seccompProfile:
+  type: RuntimeDefault
+{{- end }}
+{{- end -}}
+
+{{/*
+zcash-stack.zebraStaticAuthEnabled - "true" when Zebra is on and static RPC auth is requested.
+*/}}
+{{- define "zcash-stack.zebraStaticAuthEnabled" -}}
+{{- if and .Values.zebra.enabled (dig "staticAuth" "enabled" false .Values.zebra.rpc) -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{/*
+zcash-stack.validateZebraRpcAuth - fail closed on static-auth conflicts.
+*/}}
+{{- define "zcash-stack.validateZebraRpcAuth" -}}
+{{- if eq (include "zcash-stack.zebraStaticAuthEnabled" .) "true" -}}
+{{- if .Values.zebra.rpc.enableCookieAuth -}}
+{{- fail "zebra.rpc.staticAuth.enabled and zebra.rpc.enableCookieAuth cannot both be true" -}}
+{{- end -}}
+{{- $credentials := .Values.rpc.credentials -}}
+{{- if not (or $credentials.existingSecret (and $credentials.rpcUser $credentials.rpcPassword)) -}}
+{{- fail "zebra.rpc.staticAuth.enabled requires rpc.credentials.existingSecret or both rpc.credentials.rpcUser and rpc.credentials.rpcPassword" -}}
+{{- end -}}
+{{- if not $credentials.existingSecret -}}
+{{- if regexMatch "[:\\r\\n]" (toString $credentials.rpcUser) -}}
+{{- fail "rpc.credentials.rpcUser must not contain colons or line endings" -}}
+{{- end -}}
+{{- if regexMatch "[\\r\\n]" (toString $credentials.rpcPassword) -}}
+{{- fail "rpc.credentials.rpcPassword must not contain line endings (Zebra trims CR/LF from rpc_password_file while env-based clients send raw bytes)" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- end -}}
 
 {{/*
@@ -81,12 +149,23 @@ Usage:
   {{- $asRoot := or .doChown (eq (toString .adoptExisting) "false") }}
   {{- /* zstd/aria2 need apk, which needs root. Kept separate from $asRoot so it doesn't also
          trigger a pointless chown -R over a few hundred GiB of restored state. */}}
+  {{- if and .restricted (or $asRoot $zstd $resumable) -}}
+  {{- fail "global.podSecurity.restricted cannot run restore-snapshot as root (incompatible with doChown, adoptExisting=false, compression zstd, or resumable)" -}}
+  {{- end }}
   securityContext:
     {{- if or $asRoot $zstd $resumable }}
     runAsUser: 0
     {{- else }}
     runAsUser: {{ .uid }}
     runAsNonRoot: true
+    {{- if .restricted }}
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    seccompProfile:
+      type: RuntimeDefault
+    {{- end }}
     {{- end }}
   env:
     - name: SNAPSHOT_URL
@@ -191,6 +270,9 @@ Usage:
         "uid" "2001" "claimName" "zebra-data" "global" .Values.global) | nindent 6 }}
 */}}
 {{- define "zcash-stack.setPermissionsInitContainer" -}}
+{{- if .restricted }}
+{{- fail "global.podSecurity.restricted cannot run set-permissions as root; enable global.fsGroup or disable restricted mode" }}
+{{- end }}
 - name: set-permissions
   image: busybox:{{ .global.images.busybox.tag }}@sha256:{{ .global.images.busybox.hash }}
   securityContext:

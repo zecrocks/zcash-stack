@@ -1,4 +1,5 @@
 {{- if .Values.lightwalletd.enabled }}
+{{- $restricted := eq (include "zcash-stack.podSecurityRestricted" .) "true" }}
 {{- $port := .Values.lightwalletd.service.port }}
 {{- $credentials := .Values.rpc.credentials }}
 {{- $rpcSecret := include "zcash-stack.rpcSecretName" . }}
@@ -28,7 +29,7 @@ spec:
       labels:
         app: {{ .Values.lightwalletd.name }}
     spec:
-      {{- include "zcash-stack.podSecurityContext" (dict "uid" 2002 "global" .Values.global) | nindent 6 }}
+      {{- include "zcash-stack.podSecurityContext" (dict "uid" 2002 "restricted" $restricted "global" .Values.global) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.lightwalletd.topologySpread "name" .Values.lightwalletd.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
       {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.lightwalletd "affinity" true) | trim) }}
@@ -46,16 +47,24 @@ spec:
             "stripComponents" .Values.lightwalletd.initSnapshot.stripComponents
             "resumable" .Values.lightwalletd.initSnapshot.resumable
             "sha256" .Values.lightwalletd.initSnapshot.sha256
+            "restricted" $restricted
             "global" .Values.global) | nindent 6 }}
       {{- else if not .Values.global.fsGroup.enabled }}
       {{- include "zcash-stack.setPermissionsInitContainer" (dict
             "uid" "2002"
             "claimName" "data"
+            "restricted" $restricted
             "global" .Values.global) | nindent 6 }}
       {{- end }}
       # Wait for the backend RPC node before starting lightwalletd.
       - name: init-rpc
         image: busybox:{{ .Values.global.images.busybox.tag }}@sha256:{{ .Values.global.images.busybox.hash }}
+        {{- if $restricted }}
+        securityContext:
+          {{- include "zcash-stack.restrictedContainerSecurity" (dict "restricted" true) | nindent 10 }}
+          runAsUser: 2002
+          runAsGroup: 2002
+        {{- end }}
         command: ['sh', '-c', 'until nc -zv "$RPCHOST" "$RPCPORT"; do echo waiting for rpc; sleep 2; done']
         # The same host and port lightwalletd uses, including extraEnv overrides.
         env:
@@ -76,6 +85,12 @@ spec:
       - name: lightwalletd
         image: {{ .Values.lightwalletd.image.repository }}:{{ .Values.lightwalletd.image.tag }}{{ with .Values.lightwalletd.image.hash }}@sha256:{{ . }}{{ end }}
         imagePullPolicy: {{ .Values.lightwalletd.image.pullPolicy }}
+        {{- if $restricted }}
+        securityContext:
+          {{- include "zcash-stack.restrictedContainerSecurity" (dict "restricted" true) | nindent 10 }}
+          runAsUser: 2002
+          runAsGroup: 2002
+        {{- end }}
         command: ["lightwalletd"]
         args:
           - --grpc-bind-addr

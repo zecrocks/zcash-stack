@@ -1,5 +1,15 @@
 {{- if .Values.zebra.enabled }}
+{{- include "zcash-stack.validateZebraRpcAuth" . }}
+{{- $cookieAuth := .Values.zebra.rpc.enableCookieAuth }}
+{{- $staticAuth := eq (include "zcash-stack.zebraStaticAuthEnabled" .) "true" }}
+{{- $restricted := eq (include "zcash-stack.podSecurityRestricted" .) "true" }}
+{{- $nonRoot := or $cookieAuth $restricted }}
+{{- $uid := ternary 10001 2001 $nonRoot }}
+{{- $useFsGroup := or $cookieAuth .Values.global.fsGroup.enabled }}
 {{- $public := .Values.zebra.p2pPublic }}
+{{- if and $restricted $public.enabled (ne $public.externalAddrFrom "loadBalancer") }}
+{{- fail "global.podSecurity.restricted forbids hostPort; disable zebra.p2pPublic or set zebra.p2pPublic.externalAddrFrom to loadBalancer" }}
+{{- end }}
 {{- $loadBalancer := and $public.enabled (eq $public.externalAddrFrom "loadBalancer") }}
 {{- $multiLB := and $loadBalancer (gt (int .Values.zebra.replicas) 1) }}
 {{- $hostIP := and $public.enabled (eq $public.externalAddrFrom "hostIP") }}
@@ -30,7 +40,7 @@ spec:
       {{- end }}
       # Service-link env vars break zebra's entrypoint
       enableServiceLinks: false
-      {{- include "zcash-stack.podSecurityContext" (dict "uid" 2001 "global" .Values.global) | nindent 6 }}
+      {{- include "zcash-stack.podSecurityContext" (dict "uid" $uid "restricted" $restricted "global" (dict "fsGroup" (dict "enabled" $useFsGroup))) | nindent 6 }}
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.zebra.topologySpread "name" .Values.zebra.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
       {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.zebra "affinity" true) | trim) }}
@@ -41,6 +51,12 @@ spec:
       # Read this pod's node ExternalIP so zebra can advertise a reachable P2P address.
       - name: detect-public-ip
         image: {{ .Values.global.images.kubectl.repository }}:{{ .Values.global.images.kubectl.tag }}
+        {{- if $restricted }}
+        securityContext:
+          {{- include "zcash-stack.restrictedContainerSecurity" (dict "restricted" true) | nindent 10 }}
+          runAsUser: 10001
+          runAsGroup: 10001
+        {{- end }}
         command: ["/bin/sh", "-c"]
         env:
         - name: NODE_NAME
@@ -60,25 +76,37 @@ spec:
       {{- if .Values.zebra.initSnapshot.enabled }}
       {{- include "zcash-stack.restoreInitContainer" (dict
             "url" .Values.zebra.initSnapshot.url
-            "uid" "2001"
+            "uid" $uid
             "claimName" (printf "%s-data" .Values.zebra.name)
-            "doChown" (not .Values.global.fsGroup.enabled)
+            "doChown" (not $useFsGroup)
             "adoptExisting" .Values.zebra.initSnapshot.adoptExisting
             "compression" .Values.zebra.initSnapshot.compression
             "stripComponents" .Values.zebra.initSnapshot.stripComponents
             "resumable" .Values.zebra.initSnapshot.resumable
             "sha256" .Values.zebra.initSnapshot.sha256
+            "restricted" $restricted
             "global" .Values.global) | nindent 6 }}
-      {{- else if not .Values.global.fsGroup.enabled }}
+      {{- else if not $useFsGroup }}
       {{- include "zcash-stack.setPermissionsInitContainer" (dict
-            "uid" "2001"
+            "uid" $uid
             "claimName" (printf "%s-data" .Values.zebra.name)
+            "restricted" $restricted
             "global" .Values.global) | nindent 6 }}
       {{- end }}
       containers:
       - name: zebra
         image: {{ .Values.zebra.image.repository }}:{{ .Values.zebra.image.tag }}{{ with .Values.zebra.image.hash }}@sha256:{{ . }}{{ end }}
         imagePullPolicy: {{ .Values.zebra.image.pullPolicy }}
+        {{- if $nonRoot }}
+        securityContext:
+          {{- if $restricted }}
+          {{- include "zcash-stack.restrictedContainerSecurity" (dict "restricted" true) | nindent 10 }}
+          {{- else }}
+          runAsNonRoot: true
+          {{- end }}
+          runAsUser: {{ $uid }}
+          runAsGroup: {{ $uid }}
+        {{- end }}
         {{- if and $public.enabled (eq $public.externalAddrFrom "nodeExternalIP") }}
         # Advertise the detected public IP:P2P-port so peers can dial in.
         command: ["/bin/sh", "-c"]
@@ -99,8 +127,17 @@ spec:
         command: ["zebrad", "-c", "/etc/zebrad/zebrad.toml"]
         args: []
         {{- end }}
-        {{- if or $hostIP $loadBalancer .Values.zebra.additionalEnv }}
+        {{- if or $hostIP $loadBalancer .Values.zebra.additionalEnv $staticAuth }}
         env:
+        {{- if $staticAuth }}
+        - name: ZEBRA_RPC__RPC_USER
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "zcash-stack.rpcSecretName" . | trim | quote }}
+              key: {{ .Values.rpc.credentials.usernameKey | quote }}
+        - name: ZEBRA_RPC__RPC_PASSWORD_FILE
+          value: /var/run/zebra-rpc-auth/rpc-password
+        {{- end }}
         {{- if $hostIP }}
         - name: NODE_PUBLIC_IP
           valueFrom:
@@ -121,6 +158,9 @@ spec:
         {{- range $name, $value := .Values.zebra.additionalEnv }}
         {{- if eq $name "ZEBRA_RPC__RPC_PASSWORD" }}
         {{- fail "Zebra rejects ZEBRA_RPC__RPC_PASSWORD; mount a password file and set ZEBRA_RPC__RPC_PASSWORD_FILE instead" }}
+        {{- end }}
+        {{- if and $staticAuth (or (eq $name "ZEBRA_RPC__RPC_USER") (eq $name "ZEBRA_RPC__RPC_PASSWORD_FILE")) }}
+        {{- fail (printf "zebra.additionalEnv.%s is managed by zebra.rpc.staticAuth" $name) }}
         {{- end }}
         {{- if or (and (or $hostIP $loadBalancer) (eq $name "ZEBRA_NETWORK__EXTERNAL_ADDR")) (and $hostIP (eq $name "NODE_PUBLIC_IP")) (and $multiLB (eq $name "POD_NAME")) }}
         {{- fail (printf "zebra.additionalEnv.%s is managed by zebra.p2pPublic" $name) }}
@@ -175,6 +215,15 @@ spec:
           successThreshold: {{ .Values.zebra.probes.liveness.successThreshold }}
         {{- end }}
         volumeMounts:
+        {{- if $cookieAuth }}
+        - name: node-cookie
+          mountPath: /var/run/auth
+        {{- end }}
+        {{- if $staticAuth }}
+        - name: zebra-rpc-auth
+          mountPath: /var/run/zebra-rpc-auth
+          readOnly: true
+        {{- end }}
         {{- if and .Values.zebra.p2pPublic.enabled (eq .Values.zebra.p2pPublic.externalAddrFrom "nodeExternalIP") }}
         - name: zebra-pubip
           mountPath: /shared
@@ -186,6 +235,19 @@ spec:
         resources:
           {{- toYaml .Values.zebra.resources | nindent 10 }}
       volumes:
+      {{- if $cookieAuth }}
+      - name: node-cookie
+        emptyDir: {}
+      {{- end }}
+      {{- if $staticAuth }}
+      - name: zebra-rpc-auth
+        secret:
+          secretName: {{ include "zcash-stack.rpcSecretName" . | trim | quote }}
+          defaultMode: 0400
+          items:
+            - key: {{ .Values.rpc.credentials.passwordKey | quote }}
+              path: rpc-password
+      {{- end }}
       {{- if and .Values.zebra.p2pPublic.enabled (eq .Values.zebra.p2pPublic.externalAddrFrom "nodeExternalIP") }}
       - name: zebra-pubip
         emptyDir: {}

@@ -352,6 +352,28 @@ to supply a stable Phoenix `SECRET_KEY_BASE`. Otherwise the chart creates or
 reuses `<explorer.name>-key-base` via `lookup`, which requires setting an
 existing Secret when rendering offline with `helm template` or GitOps tools.
 
+## Restricted Pod Security and Zebra RPC auth
+
+Set `global.podSecurity.restricted: true` to emit Restricted Pod Security
+Standard fields (`runAsNonRoot: true`, `allowPrivilegeEscalation: false`,
+`capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`) on Zebra (UID/GID
+`10001`), `lightwalletd` (UID/GID `2002`), and their init containers. Modes
+that require root (`hostPort` P2P, `set-permissions` with `global.fsGroup` off,
+and `initSnapshot` with `doChown`, `adoptExisting: false`, `compression: zstd`,
+or `resumable: true`) fail at render time in restricted mode.
+
+Zebra supports two mutually exclusive RPC authentication modes:
+
+- **Static HTTP Basic auth (`zebra.rpc.staticAuth.enabled: true`):** Reuses
+  `rpc.credentials` (`existingSecret` or chart-managed Secret), injects
+  `ZEBRA_RPC__RPC_USER` via `secretKeyRef`, and mounts the password key
+  read-only (`0400`) for `ZEBRA_RPC__RPC_PASSWORD_FILE` (forcing
+  `enable_cookie_auth = false`). Chart-managed usernames reject colons and line
+  endings; passwords reject line endings.
+- **Cookie auth (`zebra.rpc.enableCookieAuth: true`):** Enables
+  `enable_cookie_auth = true` with `cookie_dir = "/var/run/auth"` on an
+  `emptyDir` volume and runs Zebra as UID/GID `10001`.
+
 ## Kubernetes cheat sheet
 
 ```bash

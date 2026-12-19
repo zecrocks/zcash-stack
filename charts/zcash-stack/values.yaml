@@ -9,6 +9,11 @@ global:
   # tor is excluded (its hidden-service dir must be mode 0700, which fsGroup can't set).
   fsGroup:
     enabled: true
+  # Opt-in Restricted Pod Security Standard fields for Zebra and lightwalletd.
+  # A restore that chowns, wipes, uses zstd, or resumes, and a root set-permissions
+  # init container, both fail at render: those paths need root.
+  podSecurity:
+    restricted: false
   images:
     busybox:
       tag: latest
@@ -88,6 +93,14 @@ zebra:
     sha256: ""
 
   additionalEnv: {}
+
+  rpc:
+    enableCookieAuth: false
+    # Fixed HTTP Basic credentials from rpc.credentials (Zebra 7.2.0+). The password
+    # is mounted as a file; Zebra rejects ZEBRA_RPC__RPC_PASSWORD. Mutually exclusive
+    # with enableCookieAuth.
+    staticAuth:
+      enabled: false
 
   # Accept inbound P2P via hostPort (one replica per node; not on GKE Autopilot).
   p2pPublic:
