@@ -16,6 +16,9 @@ spec:
   {{- end }}
   selector:
     app: {{ .Values.zebra.name }}
+    {{- if gt (int .Values.zebra.replicas) 1 }}
+    statefulset.kubernetes.io/pod-name: {{ printf "%s-0" .Values.zebra.name | quote }}
+    {{- end }}
   ports:
     - name: zebra-p2p
       protocol: TCP
