@@ -29,8 +29,3 @@ lightwalletd:
       # Validate with staging first (untrusted cert, generous rate limits),
       # then switch to letsencrypt-prod.
       clusterIssuer: letsencrypt-staging
-
-rpc:
-  credentials:
-    rpcUser: changeThisPossibly
-    rpcPassword: toYourLiking123

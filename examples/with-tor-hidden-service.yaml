@@ -39,9 +39,3 @@ tor:
   volumes:
     data:
       size: 1Gi
-
-# RPC is only accessible from within the cluster, not exposed to the internet
-rpc:
-  credentials:
-    rpcUser: changeThisPossibly
-    rpcPassword: toYourLiking123
