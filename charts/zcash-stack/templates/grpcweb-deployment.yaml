@@ -23,6 +23,9 @@ spec:
     spec:
       {{- include "zcash-stack.topologySpread" (dict "cfg" .Values.grpcweb.topologySpread "name" .Values.grpcweb.name) | nindent 6 }}
       {{- include "zcash-stack.imagePullSecrets" $ | nindent 6 }}
+      {{- with (include "zcash-stack.podScheduling" (dict "cfg" .Values.grpcweb "affinity" true) | trim) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: grpcweb
           image: {{ .Values.grpcweb.image.repository }}:{{ .Values.grpcweb.image.tag }}{{ with .Values.grpcweb.image.hash }}@sha256:{{ . }}{{ end }}

@@ -1,0 +1,134 @@
+suite: Deployment podScheduling
+templates:
+  - templates/explorer-deployment.yaml
+  - templates/grpcweb-configmap.yaml
+  - templates/grpcweb-deployment.yaml
+  - templates/webzjs-deployment.yaml
+tests:
+  - it: omits scheduling fields when unset on explorer, grpcweb, and webzjs
+    set:
+      explorer.enabled: true
+      grpcweb.enabled: true
+      webzjs.enabled: true
+    asserts:
+      - notExists:
+          path: spec.template.spec.nodeSelector
+        template: templates/explorer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.tolerations
+        template: templates/explorer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.affinity
+        template: templates/explorer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.priorityClassName
+        template: templates/explorer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.terminationGracePeriodSeconds
+        template: templates/explorer-deployment.yaml
+      - notExists:
+          path: spec.template.spec.nodeSelector
+        template: templates/grpcweb-deployment.yaml
+      - notExists:
+          path: spec.template.spec.nodeSelector
+        template: templates/webzjs-deployment.yaml
+
+  - it: renders all five scheduling fields on explorer, grpcweb, and webzjs
+    set:
+      explorer.enabled: true
+      explorer.nodeSelector:
+        role: edge
+      explorer.tolerations:
+        - key: dedicated
+          value: web
+          effect: NoSchedule
+      explorer.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+      explorer.priorityClassName: edge-priority
+      explorer.terminationGracePeriodSeconds: 45
+      grpcweb.enabled: true
+      grpcweb.nodeSelector:
+        role: edge
+      grpcweb.tolerations:
+        - key: dedicated
+          value: web
+          effect: NoSchedule
+      grpcweb.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+      grpcweb.priorityClassName: edge-priority
+      grpcweb.terminationGracePeriodSeconds: 45
+      webzjs.enabled: true
+      webzjs.nodeSelector:
+        role: edge
+      webzjs.tolerations:
+        - key: dedicated
+          value: web
+          effect: NoSchedule
+      webzjs.affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution: []
+      webzjs.priorityClassName: edge-priority
+      webzjs.terminationGracePeriodSeconds: 45
+    asserts:
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            role: edge
+        template: templates/explorer-deployment.yaml
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+        template: templates/explorer-deployment.yaml
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+        template: templates/explorer-deployment.yaml
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: edge-priority
+        template: templates/explorer-deployment.yaml
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 45
+        template: templates/explorer-deployment.yaml
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            role: edge
+        template: templates/grpcweb-deployment.yaml
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+        template: templates/grpcweb-deployment.yaml
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+        template: templates/grpcweb-deployment.yaml
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: edge-priority
+        template: templates/grpcweb-deployment.yaml
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 45
+        template: templates/grpcweb-deployment.yaml
+      - equal:
+          path: spec.template.spec.nodeSelector
+          value:
+            role: edge
+        template: templates/webzjs-deployment.yaml
+      - equal:
+          path: spec.template.spec.tolerations[0].key
+          value: dedicated
+        template: templates/webzjs-deployment.yaml
+      - exists:
+          path: spec.template.spec.affinity.nodeAffinity
+        template: templates/webzjs-deployment.yaml
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: edge-priority
+        template: templates/webzjs-deployment.yaml
+      - equal:
+          path: spec.template.spec.terminationGracePeriodSeconds
+          value: 45
+        template: templates/webzjs-deployment.yaml
