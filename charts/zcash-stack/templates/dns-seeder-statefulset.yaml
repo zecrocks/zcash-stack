@@ -45,6 +45,7 @@ spec:
       {{- include "zcash-stack.setPermissionsInitContainer" (dict
             "uid" "65532"
             "claimName" (printf "%s-cache" .Values.dnsSeeder.name)
+            "restricted" (eq (include "zcash-stack.podSecurityRestricted" .) "true")
             "global" .Values.global) | nindent 6 }}
       {{- end }}
       containers:

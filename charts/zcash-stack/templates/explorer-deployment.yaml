@@ -66,10 +66,16 @@ spec:
               value: "{{ .Values.explorer.backend.host | default .Values.zebra.name }}"
             - name: ZCASHD_PORT
               value: "{{ .Values.explorer.backend.port | default (ternary 18232 8232 (eq (include "zcash-stack.testnet" $) "true")) }}"
-            - name: ZCASHD_USERNAME
-              value: "{{ .Values.rpc.credentials.rpcUser }}"
-            - name: ZCASHD_PASSWORD
-              value: "{{ .Values.rpc.credentials.rpcPassword }}"
+          {{- with (include "zcash-stack.rpcCredentialEnv" (dict "secret" (include "zcash-stack.rpcSecretName" .) "credentials" .Values.rpc.credentials "overrides" .Values.explorer.env "userEnv" "ZCASHD_USERNAME" "passwordEnv" "ZCASHD_PASSWORD") | trim) }}
+          {{- . | nindent 12 }}
+          {{- end }}
+          {{- if not (hasKey .Values.explorer.env "SECRET_KEY_BASE") }}
+            - name: SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.explorer.secretKeyBaseSecret.name | default (printf "%s-key-base" .Values.explorer.name) }}
+                  key: {{ ternary .Values.explorer.secretKeyBaseSecret.key "secret-key-base" (ne .Values.explorer.secretKeyBaseSecret.name "") | quote }}
+          {{- end }}
           {{- range $key, $value := .Values.explorer.env }}
             - name: {{ $key }}
               value: "{{ $value }}"

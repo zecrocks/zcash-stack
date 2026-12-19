@@ -18,9 +18,3 @@ lightwalletd:
     tls:
       enabled: true
       clusterIssuer: letsencrypt-prod  # requires cert-manager + this ClusterIssuer
-
-# RPC is only accessible from within the cluster, not exposed to the internet
-rpc:
-  credentials:
-    rpcUser: changeThisPossibly
-    rpcPassword: toYourLiking123

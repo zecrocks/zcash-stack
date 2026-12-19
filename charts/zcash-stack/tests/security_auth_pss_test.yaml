@@ -1,0 +1,328 @@
+suite: Zebra RPC auth and restricted Pod Security
+release:
+  name: test
+templates:
+  - zebra-statefulset.yaml
+  - zebra-configmap.yaml
+  - lightwalletd-statefulset.yaml
+  - zakura-configmap.yaml
+  - zakura-statefulset.yaml
+  - dns-seeder-statefulset.yaml
+  - rpc-credentials-secret.yaml
+tests:
+  - it: leaves non-root and static auth opt-in by default
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 2001
+      - notExists:
+          path: spec.template.spec.securityContext.runAsNonRoot
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext
+      - notExists:
+          path: spec.template.spec.containers[0].env
+      - notContains:
+          path: spec.template.spec.volumes
+          content: { name: zebra-rpc-auth }
+
+  - it: leaves lightwalletd without container securityContext by default
+    template: lightwalletd-statefulset.yaml
+    asserts:
+      - notExists:
+          path: spec.template.spec.containers[0].securityContext
+      - notExists:
+          path: spec.template.spec.securityContext.runAsNonRoot
+      - notExists:
+          path: spec.template.spec.initContainers[0].securityContext
+
+  - it: enables cookie auth on emptyDir and runs Zebra non-root
+    set:
+      zebra.enabled: true
+      zebra.rpc.enableCookieAuth: true
+    asserts:
+      - matchRegex:
+          path: data["zebrad.toml"]
+          pattern: 'enable_cookie_auth = true\ncookie_dir = "/var/run/auth"'
+        template: zebra-configmap.yaml
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 10001
+        template: zebra-statefulset.yaml
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+        template: zebra-statefulset.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: node-cookie, mountPath: /var/run/auth }
+        template: zebra-statefulset.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content: { name: node-cookie, emptyDir: {} }
+        template: zebra-statefulset.yaml
+
+  - it: mounts static RPC auth from an existing Secret and keeps password out of env
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      rpc.credentials:
+        existingSecret: node-rpc
+        usernameKey: rpc-user
+        passwordKey: rpc-password
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ZEBRA_RPC__RPC_USER
+            valueFrom:
+              secretKeyRef: { name: node-rpc, key: rpc-user }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: ZEBRA_RPC__RPC_PASSWORD_FILE, value: /var/run/zebra-rpc-auth/rpc-password }
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content: { name: ZEBRA_RPC__RPC_PASSWORD }
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: zebra-rpc-auth, mountPath: /var/run/zebra-rpc-auth, readOnly: true }
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: zebra-rpc-auth
+            secret:
+              secretName: node-rpc
+              defaultMode: 256
+              items: [{ key: rpc-password, path: rpc-password }]
+
+  - it: forces cookie auth off in zebrad.toml when static auth is enabled
+    template: zebra-configmap.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      rpc.credentials.existingSecret: node-rpc
+    asserts:
+      - matchRegex:
+          path: data["zebrad.toml"]
+          pattern: "enable_cookie_auth = false"
+      - notMatchRegex:
+          path: data["zebrad.toml"]
+          pattern: cookie_dir
+
+  - it: creates the chart RPC Secret for static auth when lightwalletd and explorer are disabled
+    template: rpc-credentials-secret.yaml
+    set:
+      lightwalletd.enabled: false
+      explorer.enabled: false
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      rpc.credentials:
+        rpcUser: rpcuser
+        rpcPassword: rpcpass
+    asserts:
+      - equal:
+          path: metadata.name
+          value: test-node-rpc
+      - equal:
+          path: stringData
+          value: { rpc-user: rpcuser, rpc-password: rpcpass }
+
+  - it: rejects static auth combined with cookie auth
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      zebra.rpc.enableCookieAuth: true
+      rpc.credentials.existingSecret: node-rpc
+    asserts:
+      - failedTemplate:
+          errorMessage: zebra.rpc.staticAuth.enabled and zebra.rpc.enableCookieAuth cannot both be true
+
+  - it: rejects static auth without credentials
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+    asserts:
+      - failedTemplate:
+          errorMessage: zebra.rpc.staticAuth.enabled requires rpc.credentials.existingSecret or both rpc.credentials.rpcUser and rpc.credentials.rpcPassword
+
+  - it: rejects trailing newline in chart-managed static RPC password
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      rpc.credentials.rpcUser: zebra
+      rpc.credentials.rpcPassword: "secret\n"
+    asserts:
+      - failedTemplate:
+          errorMessage: "rpc.credentials.rpcPassword must not contain line endings (Zebra trims CR/LF from rpc_password_file while env-based clients send raw bytes)"
+
+  - it: rejects colon in chart-managed static RPC username
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      rpc.credentials.rpcUser: "bad:user"
+      rpc.credentials.rpcPassword: "secret"
+    asserts:
+      - failedTemplate:
+          errorMessage: "rpc.credentials.rpcUser must not contain colons or line endings"
+
+  - it: rejects additionalEnv collisions with staticAuth env vars
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.rpc.staticAuth.enabled: true
+      rpc.credentials.existingSecret: node-rpc
+      zebra.additionalEnv.ZEBRA_RPC__RPC_USER: override
+    asserts:
+      - failedTemplate:
+          errorMessage: "zebra.additionalEnv.ZEBRA_RPC__RPC_USER is managed by zebra.rpc.staticAuth"
+
+  - it: applies restricted security to Zebra without cookie auth
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      global.podSecurity.restricted: true
+      zebra.p2pPublic:
+        enabled: true
+        externalAddrFrom: loadBalancer
+        externalIP: 198.51.100.10
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext
+          value:
+            fsGroup: 10001
+            fsGroupChangePolicy: OnRootMismatch
+            runAsNonRoot: true
+            seccompProfile: { type: RuntimeDefault }
+      - equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+            runAsUser: 10001
+            runAsGroup: 10001
+      - isNull:
+          path: spec.template.spec.containers[0].ports[1].hostPort
+
+  - it: rejects p2pPublic hostPort under restricted pod security
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      global.podSecurity.restricted: true
+      zebra.p2pPublic:
+        enabled: true
+        externalAddrFrom: nodeExternalIP
+    asserts:
+      - failedTemplate:
+          errorMessage: "global.podSecurity.restricted forbids hostPort; disable zebra.p2pPublic or set zebra.p2pPublic.externalAddrFrom to loadBalancer"
+
+  - it: applies restricted security to lightwalletd and init-rpc
+    template: lightwalletd-statefulset.yaml
+    set:
+      global.podSecurity.restricted: true
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.securityContext.fsGroup
+          value: 2002
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: init-rpc
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext
+          value:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
+            runAsUser: 2002
+            runAsGroup: 2002
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.runAsUser
+          value: 2002
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          value: [ALL]
+
+  - it: runs a non-root restore under restricted mode
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      global.podSecurity.restricted: true
+      zebra.initSnapshot:
+        enabled: true
+        url: https://snapshots.example.com/zebra.tar
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsUser
+          value: 10001
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.runAsNonRoot
+          value: true
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.initContainers[0].securityContext.capabilities.drop
+          value: [ALL]
+
+  - it: rejects root-only restore modes under restricted mode
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      global.podSecurity.restricted: true
+      zebra.initSnapshot:
+        enabled: true
+        resumable: true
+        sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    asserts:
+      - failedTemplate:
+          errorMessage: "global.podSecurity.restricted cannot run restore-snapshot as root (incompatible with doChown, adoptExisting=false, compression zstd, or resumable)"
+
+  - it: rejects root set-permissions under restricted mode on zebra
+    template: zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      global.podSecurity.restricted: true
+      global.fsGroup.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "global.podSecurity.restricted cannot run set-permissions as root; enable global.fsGroup or disable restricted mode"
+
+  - it: rejects root set-permissions under restricted mode on zakura
+    template: zakura-statefulset.yaml
+    set:
+      lightwalletd.enabled: false
+      zakura.enabled: true
+      global.podSecurity.restricted: true
+      global.fsGroup.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "global.podSecurity.restricted cannot run set-permissions as root; enable global.fsGroup or disable restricted mode"
+
+  - it: rejects root set-permissions under restricted mode on dnsSeeder
+    template: dns-seeder-statefulset.yaml
+    set:
+      lightwalletd.enabled: false
+      dnsSeeder.enabled: true
+      global.podSecurity.restricted: true
+      global.fsGroup.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "global.podSecurity.restricted cannot run set-permissions as root; enable global.fsGroup or disable restricted mode"

@@ -9,6 +9,7 @@ spec:
     app: {{ .Values.lightwalletd.name }}
   ports:
     - protocol: TCP
-      port: 9067
-      targetPort: 9067
+      appProtocol: kubernetes.io/h2c
+      port: {{ .Values.lightwalletd.service.port }}
+      targetPort: grpc
 {{- end }}
