@@ -33,8 +33,3 @@ lightwalletd:
     tls:
       enabled: true
       clusterIssuer: letsencrypt-prod   # use letsencrypt-staging to test first
-
-rpc:
-  credentials:
-    rpcUser: changeThisPossibly
-    rpcPassword: toYourLiking123

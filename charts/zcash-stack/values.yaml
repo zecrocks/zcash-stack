@@ -35,11 +35,18 @@ imageCredentials:
   password: ""
   email: ""
 
-# RPC credentials for lightwalletd / zaino / explorer to reach the backend node.
+# Credentials for lightwalletd and the explorer to reach a node's JSON-RPC endpoint.
 rpc:
   credentials:
-    rpcUser: 100ZECS
-    rpcPassword: h3hqw3eRHcoqwirhOCQWHEr2OC
+    existingSecret: ""
+    # Optional key holding a complete zcash.conf for lightwalletd to mount.
+    existingSecretKey: ""
+    # Used when reading individual keys, including for the explorer.
+    usernameKey: rpc-user
+    passwordKey: rpc-password
+    # Legacy values create a Secret when existingSecret is empty.
+    rpcUser: ""
+    rpcPassword: ""
 
 zebra:
   enabled: false
@@ -462,6 +469,10 @@ explorer:
     hash: ff583282563a566c09d004cd4bdf2f30edd32497a3a98eec40df1da130a69df9
     pullPolicy: IfNotPresent
   hostname: ""
+  # Use an existing stable key for Phoenix sessions, or let the chart generate one.
+  secretKeyBaseSecret:
+    name: ""
+    key: secret-key-base
   service:
     type: ClusterIP
     port: 4000
@@ -490,9 +501,6 @@ explorer:
       failureThreshold: 3
       successThreshold: 1
   env:
-    # NOTE: Override this if you want cookies to store sensitive information.
-    # Generate it with Elixir and Phoenix installed: "mix phx.gen.secret"
-    SECRET_KEY_BASE: 552Ean5DQvRgWpbO/xR4HADdPkNz30mKICmkzuqWUvp+2e1NZderMWVA/v6KkcfJ
     EXPLORER_SCHEME: https
     EXPLORER_PORT: "4000"
     ZCASH_NETWORK: mainnet
