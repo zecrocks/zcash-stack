@@ -1,0 +1,11 @@
+{{- if and .Values.dnsSeeder.enabled .Values.dnsSeeder.config }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.dnsSeeder.name }}-config
+  labels:
+    app: {{ .Values.dnsSeeder.name }}
+data:
+  zeeder.toml: |
+    {{- .Values.dnsSeeder.config | nindent 4 }}
+{{- end }}
