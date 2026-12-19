@@ -1,0 +1,100 @@
+suite: dnsSeeder config file and podAnnotations
+templates:
+  - templates/dns-seeder-configmap.yaml
+  - templates/dns-seeder-service.yaml
+  - templates/dns-seeder-statefulset.yaml
+tests:
+  - it: renders no ConfigMap under default values
+    template: templates/dns-seeder-configmap.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders no ConfigMap or config mount when dnsSeeder.config is empty
+    set:
+      dnsSeeder.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/dns-seeder-configmap.yaml
+      - notExists:
+          path: spec.template.metadata.annotations
+        template: templates/dns-seeder-statefulset.yaml
+      - notExists:
+          path: spec.template.spec.containers[0].args
+        template: templates/dns-seeder-statefulset.yaml
+
+  - it: mounts ConfigMap, sets checksum/config, and passes --config when configured
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.config: |
+        [zones.testnet]
+        domain = "seed.example.com"
+    asserts:
+      - hasDocuments:
+          count: 1
+        template: templates/dns-seeder-configmap.yaml
+      - matchRegex:
+          path: data["zeeder.toml"]
+          pattern: 'domain = "seed\.example\.com"'
+        template: templates/dns-seeder-configmap.yaml
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+        template: templates/dns-seeder-statefulset.yaml
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--config", "/etc/zeeder/zeeder.toml"]
+        template: templates/dns-seeder-statefulset.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: config
+            mountPath: /etc/zeeder
+            readOnly: true
+        template: templates/dns-seeder-statefulset.yaml
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: config
+            configMap:
+              name: dns-seeder-config
+        template: templates/dns-seeder-statefulset.yaml
+
+  - it: renders podAnnotations alongside checksum/config
+    template: templates/dns-seeder-statefulset.yaml
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.podAnnotations:
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+      dnsSeeder.config: |
+        [zones.testnet]
+        domain = "seed.example.com"
+    asserts:
+      - equal:
+          path: spec.template.metadata.annotations["cluster-autoscaler.kubernetes.io/safe-to-evict"]
+          value: "false"
+      - exists:
+          path: spec.template.metadata.annotations["checksum/config"]
+
+  - it: rejects checksum/config in dnsSeeder.podAnnotations
+    template: templates/dns-seeder-statefulset.yaml
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.podAnnotations:
+        checksum/config: custom
+    asserts:
+      - failedTemplate:
+          errorMessage: "dnsSeeder.podAnnotations must not set checksum/config, which the chart sets from dnsSeeder.config"
+
+  - it: keeps the private seeder example on a ClusterIP Service and passes --config
+    values:
+      - ../examples/dns-seeder-private-testnet.yaml
+    asserts:
+      - equal:
+          path: spec.type
+          value: ClusterIP
+        template: templates/dns-seeder-service.yaml
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value: ["--config", "/etc/zeeder/zeeder.toml"]
+        template: templates/dns-seeder-statefulset.yaml

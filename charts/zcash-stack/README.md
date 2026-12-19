@@ -324,6 +324,35 @@ no re-sync:
 kubectl delete pod zebra-0
 ```
 
+### DNS seeder pod annotations
+
+Set `dnsSeeder.podAnnotations` to add annotations to the seeder pods. Quote
+every value, because Kubernetes annotation values are strings:
+
+```yaml
+dnsSeeder:
+  podAnnotations:
+    cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+```
+
+Changing the annotations restarts the seeder pods. The chart sets
+`checksum/config` from `dnsSeeder.config` and rejects that key in
+`dnsSeeder.podAnnotations`.
+
+### DNS seeder config file
+
+Set `dnsSeeder.config` to the contents of a Zeeder TOML config file. The chart
+mounts the file at `/etc/zeeder/zeeder.toml` and passes it to Zeeder with
+`--config`. The chart's `ZEEDER__*` environment variables override settings in
+the file.
+
+A custom Testnet zone can only come from the file and requires Zeeder 1.9.0 or
+later (satisfied by the chart's default image). Set
+`dnsSeeder.zones.testnet.enabled: false`, define `[zones.testnet]` and
+`[zones.testnet.testnet_parameters]` in `dnsSeeder.config`, and set
+`dnsSeeder.service.type: ClusterIP` when serving private pod addresses. See
+[examples/dns-seeder-private-testnet.yaml](examples/dns-seeder-private-testnet.yaml).
+
 ## Kubernetes cheat sheet
 
 ```bash

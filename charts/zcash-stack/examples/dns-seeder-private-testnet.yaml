@@ -1,0 +1,35 @@
+# A Zeeder DNS seeder for the three-node private Testnet. Pass this file after
+# zebra-private-testnet.yaml. testnet_parameters copies zebra.extraConfig there,
+# and initial_testnet_peers copies zebra.initialPeers, so change them together.
+# Custom Testnet zones need Zeeder 1.9.0 or later (satisfied by the chart default).
+dnsSeeder:
+  enabled: true
+  service:
+    # The zone answers with the private network's pod addresses. Keep it inside
+    # the cluster, because a LoadBalancer answers anyone who reaches its address.
+    type: ClusterIP
+  zones:
+    mainnet:
+      enabled: false
+    testnet:
+      # The config file defines this zone. Zeeder refuses to start if the
+      # environment also sets its domain or nameservers.
+      enabled: false
+  config: |
+    [zones.testnet]
+    domain = "seed.example.com"
+    nameserver = "ns.example.com"
+    initial_testnet_peers = [
+        "zebra-0.zebra-service.zcash-private.svc.cluster.local:18233",
+        "zebra-1.zebra-service.zcash-private.svc.cluster.local:18233",
+        "zebra-2.zebra-service.zcash-private.svc.cluster.local:18233",
+    ]
+
+    [zones.testnet.testnet_parameters]
+    network_name = "PrivateTestnet"
+    network_magic = [90, 70, 84, 49]
+    slow_start_interval = 0
+    disable_pow = true
+
+    [zones.testnet.testnet_parameters.activation_heights]
+    NU6 = 1

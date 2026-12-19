@@ -742,8 +742,17 @@ dnsSeeder:
     externalTrafficPolicy: Cluster
     # GKE mixed TCP+UDP: cloud.google.com/l4-rbs: "enabled"
     annotations: {}
+  # Annotations on the seeder pods, e.g.
+  # cluster-autoscaler.kubernetes.io/safe-to-evict: "false". Quote every value.
+  # The chart sets checksum/config itself, so it is rejected here.
+  podAnnotations: {}
   # Extra ZEEDER__* overrides, e.g. ZEEDER__RATE_LIMIT__ENABLED: "true".
   env: {}
+  # Zeeder TOML config file, passed with --config. The chart's ZEEDER__* settings
+  # above override it. A custom Testnet zone (testnet_parameters) must take its
+  # parameters, domain, and nameservers from this file alone, so disable that zone
+  # under `zones` and define it here. Custom Testnet zones need Zeeder 1.9.0 or later.
+  config: ""
   # zeeder idles tiny but the ops docs cite 100-200Mi under real load + full peer
   # sets. Request >= steady-state so QoS is stable; limit gives OOM headroom. No CPU
   # limit (burstable). cpu:mem request ratio stays under Autopilot's 6.5 GiB/vCPU.
