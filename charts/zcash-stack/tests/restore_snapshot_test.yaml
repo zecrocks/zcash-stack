@@ -1,0 +1,124 @@
+suite: snapshot restore init container inputs
+templates:
+  - templates/zebra-configmap.yaml
+  - templates/zebra-statefulset.yaml
+  - templates/zakura-configmap.yaml
+  - templates/zakura-statefulset.yaml
+tests:
+  - it: passes valid HTTPS URL, SHA-256, and stripComponents via env
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.initSnapshot.url: https://snapshots.example.com/zebra.tar.zst
+      zebra.initSnapshot.sha256: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      zebra.initSnapshot.compression: zstd
+      zebra.initSnapshot.resumable: true
+      zebra.initSnapshot.stripComponents: 1
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].name
+          value: restore-snapshot
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SNAPSHOT_URL
+            value: https://snapshots.example.com/zebra.tar.zst
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SNAPSHOT_SHA256
+            value: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SNAPSHOT_STRIP
+            value: "1"
+      - notMatchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'snapshots\.example\.com|0123456789abcdef'
+
+  - it: passes gs:// URL with HOME and stripComponents 0 via env
+    template: templates/zakura-statefulset.yaml
+    set:
+      zakura.enabled: true
+      zakura.initSnapshot.enabled: true
+      zakura.initSnapshot.url: gs://example-bucket/zakura.tar
+      zakura.initSnapshot.stripComponents: 0
+      zakura.initSnapshot.compression: ""
+      zakura.initSnapshot.resumable: false
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SNAPSHOT_URL
+            value: gs://example-bucket/zakura.tar
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SNAPSHOT_STRIP
+            value: "0"
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: HOME
+            value: /tmp
+      - notMatchRegex:
+          path: spec.template.spec.initContainers[0].args[0]
+          pattern: 'example-bucket'
+
+  - it: passes http:// URL via env
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.initSnapshot.url: http://snapshots.example.com/zebra.tar
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: SNAPSHOT_URL
+            value: http://snapshots.example.com/zebra.tar
+
+  - it: rejects invalid URL scheme
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.initSnapshot.url: file:///etc/passwd
+    asserts:
+      - failedTemplate:
+          errorMessage: 'initSnapshot.url must use https://, http://, or gs://, got "file:///etc/passwd"'
+
+  - it: rejects non-64-hex sha256
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.initSnapshot.url: https://snapshots.example.com/zebra.tar
+      zebra.initSnapshot.sha256: not-a-sha
+    asserts:
+      - failedTemplate:
+          errorMessage: 'initSnapshot.sha256 must be 64 hexadecimal characters, got "not-a-sha"'
+
+  - it: rejects zstd compression for gs:// URLs
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.initSnapshot.url: gs://example-bucket/zebra.tar
+      zebra.initSnapshot.compression: zstd
+    asserts:
+      - failedTemplate:
+          errorMessage: "initSnapshot: compression zstd is only supported for http(s) URLs (the cloud-sdk image has no zstd)"
+
+  - it: rejects resumable downloads for gs:// URLs
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.initSnapshot.url: gs://example-bucket/zebra.tar
+      zebra.initSnapshot.resumable: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "initSnapshot: resumable is only supported for http(s) URLs"

@@ -36,7 +36,9 @@ zcash-stack.restoreInitContainer - idempotent, resumable snapshot-restore init
 container (markers: .snapshot-complete / .snapshot-inprogress). A non-empty unmarked
 volume is adopted (never wiped) unless adoptExisting is false, which wipes and
 restores instead. Downloader by URL scheme: gs:// via gsutil on the cloud-sdk image,
-http(s):// via wget on alpine.
+http(s):// via wget on alpine. URL, SHA-256, and strip components are container
+env (SNAPSHOT_URL, SNAPSHOT_SHA256, SNAPSHOT_STRIP), not shell literals. A non-empty
+sha256 must be 64 hex characters. A non-empty url must be https://, http://, or gs://.
 Optional: compression "zstd" (https only, adds zstd via apk), stripComponents (default 1;
 zakura's tar is rooted at state/ so it passes 0), resumable (aria2c to a scratch file on
 the volume instead of streaming, so a dropped connection resumes instead of restarting;
@@ -51,7 +53,17 @@ Usage:
         "global" .Values.global) | nindent 6 }}
 */}}
 {{- define "zcash-stack.restoreInitContainer" -}}
-{{- $isGcs := hasPrefix "gs://" .url -}}
+{{- $url := "" -}}
+{{- if not (kindIs "invalid" .url) }}{{- $url = .url | toString }}{{- end -}}
+{{- $sha := "" -}}
+{{- if not (kindIs "invalid" .sha256) }}{{- $sha = .sha256 | toString }}{{- end -}}
+{{- if and $sha (not (regexMatch "^[0-9a-fA-F]{64}$" $sha)) -}}
+{{- fail (printf "initSnapshot.sha256 must be 64 hexadecimal characters, got %q" $sha) -}}
+{{- end -}}
+{{- if and $url (not (or (hasPrefix "https://" $url) (hasPrefix "http://" $url) (hasPrefix "gs://" $url))) -}}
+{{- fail (printf "initSnapshot.url must use https://, http://, or gs://, got %q" $url) -}}
+{{- end -}}
+{{- $isGcs := hasPrefix "gs://" $url -}}
 {{- $zstd := eq (toString .compression) "zstd" -}}
 {{- if and $zstd $isGcs }}{{ fail "initSnapshot: compression zstd is only supported for http(s) URLs (the cloud-sdk image has no zstd)" }}{{ end -}}
 {{- $strip := 1 -}}
@@ -76,21 +88,27 @@ Usage:
     runAsUser: {{ .uid }}
     runAsNonRoot: true
     {{- end }}
-  {{- if $isGcs }}
-  # gsutil writes state under $HOME; the data uid has no home, so point it at /tmp.
   env:
+    - name: SNAPSHOT_URL
+      value: {{ $url | quote }}
+    - name: SNAPSHOT_SHA256
+      value: {{ $sha | quote }}
+    - name: SNAPSHOT_STRIP
+      value: {{ $strip | quote }}
+    {{- if $isGcs }}
+    # gsutil writes state under $HOME; the data uid has no home, so point it at /tmp.
     - name: HOME
       value: /tmp
   command: ["/bin/bash", "-c"]
-  {{- else }}
+    {{- else }}
   command: ["/bin/sh", "-c"]
-  {{- end }}
+    {{- end }}
   args:
     - |
       set -eu
       set -o pipefail
       DATA_DIR=/data
-      URL="{{ .url }}"
+      : "$SNAPSHOT_URL" "$SNAPSHOT_SHA256" "$SNAPSHOT_STRIP"
       DO_CHOWN="{{ $asRoot }}"
       UID_OWNER="{{ .uid }}"
       COMPLETE="$DATA_DIR/.snapshot-complete"
@@ -98,7 +116,6 @@ Usage:
       {{- if $resumable }}
       DL_DIR="$DATA_DIR/.snapshot-dl"
       DL_FILE="$DL_DIR/snapshot.dat"
-      SHA256="{{ .sha256 }}"
       {{- end }}
       {{- if $resumable }}
       is_empty() { [ -z "$(ls -A "$DATA_DIR" 2>/dev/null | grep -vE '^(lost\+found|\.snapshot-dl)$' || true)" ]; }
@@ -106,7 +123,7 @@ Usage:
       is_empty() { [ -z "$(ls -A "$DATA_DIR" 2>/dev/null | grep -v '^lost+found$' || true)" ]; }
       {{- end }}
       restore() {
-        echo "Restoring snapshot from $URL ...";
+        echo "Restoring snapshot from $SNAPSHOT_URL ...";
         {{- if $resumable }}
         apk add --no-cache aria2 {{ if $zstd }}zstd{{ end }};
         {{- else if $zstd }}
@@ -122,19 +139,19 @@ Usage:
         # retries individual segments, which plain wget streaming cannot do.
         aria2c -c -x8 -s8 -j1 --max-tries=0 --retry-wait=10 --file-allocation=none \
           --summary-interval=60 --console-log-level=warn \
-          {{ if .sha256 }}--checksum=sha-256="$SHA256" {{ end }}-d "$DL_DIR" -o snapshot.dat "$URL";
+          {{ if $sha }}--checksum=sha-256="$SNAPSHOT_SHA256" {{ end }}-d "$DL_DIR" -o snapshot.dat "$SNAPSHOT_URL";
         {{- if $zstd }}
-        zstd -dc "$DL_FILE" | tar {{ if $strip }}--strip-components={{ $strip }} {{ end }}-xf - -C "$DATA_DIR";
+        zstd -dc "$DL_FILE" | tar --strip-components="$SNAPSHOT_STRIP" -xf - -C "$DATA_DIR";
         {{- else }}
-        tar {{ if $strip }}--strip-components={{ $strip }} {{ end }}-xf "$DL_FILE" -C "$DATA_DIR";
+        tar --strip-components="$SNAPSHOT_STRIP" -xf "$DL_FILE" -C "$DATA_DIR";
         {{- end }}
         rm -rf "$DL_DIR";
         {{- else if $isGcs }}
-        gsutil -q -o "GSUtil:state_dir=/tmp/gsutil" cp "$URL" - | tar {{ if $strip }}--strip-components={{ $strip }} {{ end }}-xf - -C "$DATA_DIR";
+        gsutil -q -o "GSUtil:state_dir=/tmp/gsutil" cp "$SNAPSHOT_URL" - | tar --strip-components="$SNAPSHOT_STRIP" -xf - -C "$DATA_DIR";
         {{- else if $zstd }}
-        wget -qO- "$URL" | zstd -dc | tar {{ if $strip }}--strip-components={{ $strip }} {{ end }}-xf - -C "$DATA_DIR";
+        wget -qO- "$SNAPSHOT_URL" | zstd -dc | tar --strip-components="$SNAPSHOT_STRIP" -xf - -C "$DATA_DIR";
         {{- else }}
-        wget -qO- "$URL" | tar {{ if $strip }}--strip-components={{ $strip }} {{ end }}-xf - -C "$DATA_DIR";
+        wget -qO- "$SNAPSHOT_URL" | tar --strip-components="$SNAPSHOT_STRIP" -xf - -C "$DATA_DIR";
         {{- end }}
         rm -f "$INPROGRESS";
         : > "$COMPLETE";
