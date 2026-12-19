@@ -324,6 +324,32 @@ no re-sync:
 kubectl delete pod zebra-0
 ```
 
+### PVC retention and snapshot or claim cloning
+
+Set `<workload>.persistentVolumeClaimRetentionPolicy` (`whenDeleted` and
+`whenScaled`, defaulting to `Retain` when the map is non-empty) on `zebra`,
+`zakura`, `lightwalletd`, `zaino`, or `zecd` to control StatefulSet PVC cleanup.
+
+Set `<workload>.volumes.data.dataSource` to clone a CSI `VolumeSnapshot` or an
+existing `PersistentVolumeClaim` (pass `apiGroup: ""` and
+`kind: PersistentVolumeClaim` for a PVC clone) instead of creating an empty
+volume:
+
+```yaml
+zebra:
+  volumes:
+    data:
+      size: 500Gi
+      dataSource:
+        apiGroup: snapshot.storage.k8s.io
+        kind: VolumeSnapshot
+        name: zebra-tip
+```
+
+`dataSource` cannot be combined with `initSnapshot.enabled: true` on the same
+workload. Both fields are empty by default and immutable on an existing
+StatefulSet's `volumeClaimTemplates`.
+
 ## Kubernetes cheat sheet
 
 ```bash

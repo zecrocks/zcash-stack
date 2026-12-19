@@ -1,0 +1,166 @@
+suite: PVC retention policy and dataSource cloning
+templates:
+  - templates/zebra-configmap.yaml
+  - templates/zebra-statefulset.yaml
+  - templates/zakura-configmap.yaml
+  - templates/zakura-statefulset.yaml
+  - templates/lightwalletd-configmap.yaml
+  - templates/lightwalletd-statefulset.yaml
+  - templates/zaino-configmap.yaml
+  - templates/zaino-statefulset.yaml
+  - templates/zecd-configmap.yaml
+  - templates/zecd-statefulset.yaml
+tests:
+  - it: omits PVC retention policy and dataSource by default
+    asserts:
+      - notExists:
+          path: spec.persistentVolumeClaimRetentionPolicy
+        template: templates/lightwalletd-statefulset.yaml
+      - notExists:
+          path: spec.volumeClaimTemplates[0].spec.dataSource
+        template: templates/lightwalletd-statefulset.yaml
+
+  - it: defaults omitted retention fields to Retain across all five StatefulSets
+    set:
+      zebra.enabled: true
+      zebra.persistentVolumeClaimRetentionPolicy:
+        whenDeleted: Delete
+      zakura.enabled: true
+      zakura.persistentVolumeClaimRetentionPolicy:
+        whenScaled: Delete
+      lightwalletd.persistentVolumeClaimRetentionPolicy:
+        whenDeleted: Delete
+        whenScaled: Delete
+      zaino.enabled: true
+      zaino.persistentVolumeClaimRetentionPolicy:
+        whenDeleted: Retain
+      zecd.enabled: true
+      zecd.persistentVolumeClaimRetentionPolicy:
+        whenDeleted: Delete
+    asserts:
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenDeleted: Delete
+            whenScaled: Retain
+        template: templates/zebra-statefulset.yaml
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenDeleted: Retain
+            whenScaled: Delete
+        template: templates/zakura-statefulset.yaml
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenDeleted: Delete
+            whenScaled: Delete
+        template: templates/lightwalletd-statefulset.yaml
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenDeleted: Retain
+            whenScaled: Retain
+        template: templates/zaino-statefulset.yaml
+      - equal:
+          path: spec.persistentVolumeClaimRetentionPolicy
+          value:
+            whenDeleted: Delete
+            whenScaled: Retain
+        template: templates/zecd-statefulset.yaml
+
+  - it: renders VolumeSnapshot dataSource with default apiGroup and kind
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.volumes.data.dataSource:
+        name: zebra-tip
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.dataSource
+          value:
+            apiGroup: snapshot.storage.k8s.io
+            kind: VolumeSnapshot
+            name: zebra-tip
+
+  - it: preserves empty apiGroup for PersistentVolumeClaim clones
+    template: templates/zakura-statefulset.yaml
+    set:
+      zakura.enabled: true
+      zakura.volumes.data.dataSource:
+        apiGroup: ""
+        kind: PersistentVolumeClaim
+        name: zakura-seed
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.dataSource
+          value:
+            apiGroup: ""
+            kind: PersistentVolumeClaim
+            name: zakura-seed
+
+  - it: renders VolumeSnapshot dataSource on lightwalletd, zaino, and zecd
+    set:
+      lightwalletd.volumes.data.dataSource:
+        name: lwd-snap
+      zaino.enabled: true
+      zaino.volumes.data.dataSource:
+        name: zaino-snap
+      zecd.enabled: true
+      zecd.volumes.data.dataSource:
+        name: zecd-snap
+    asserts:
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.dataSource.name
+          value: lwd-snap
+        template: templates/lightwalletd-statefulset.yaml
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.dataSource.name
+          value: zaino-snap
+        template: templates/zaino-statefulset.yaml
+      - equal:
+          path: spec.volumeClaimTemplates[0].spec.dataSource.name
+          value: zecd-snap
+        template: templates/zecd-statefulset.yaml
+
+  - it: rejects dataSource without name
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.volumes.data.dataSource:
+        kind: VolumeSnapshot
+    asserts:
+      - failedTemplate:
+          errorMessage: volumes.data.dataSource.name is required
+
+  - it: rejects dataSource combined with initSnapshot on zebra
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.initSnapshot.enabled: true
+      zebra.volumes.data.dataSource:
+        name: zebra-tip
+    asserts:
+      - failedTemplate:
+          errorMessage: volumes.data.dataSource and initSnapshot.enabled cannot be used together
+
+  - it: rejects dataSource combined with initSnapshot on zakura
+    template: templates/zakura-statefulset.yaml
+    set:
+      zakura.enabled: true
+      zakura.initSnapshot.enabled: true
+      zakura.volumes.data.dataSource:
+        name: zakura-tip
+    asserts:
+      - failedTemplate:
+          errorMessage: volumes.data.dataSource and initSnapshot.enabled cannot be used together
+
+  - it: rejects dataSource combined with initSnapshot on lightwalletd
+    template: templates/lightwalletd-statefulset.yaml
+    set:
+      lightwalletd.initSnapshot.enabled: true
+      lightwalletd.volumes.data.dataSource:
+        name: lwd-tip
+    asserts:
+      - failedTemplate:
+          errorMessage: volumes.data.dataSource and initSnapshot.enabled cannot be used together

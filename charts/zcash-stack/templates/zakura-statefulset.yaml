@@ -13,6 +13,9 @@ spec:
   replicas: {{ .Values.zakura.replicas }}
   podManagementPolicy: {{ .Values.zakura.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zakura.minReadySeconds | default 0 }}
+  {{- with (include "zcash-stack.pvcRetention" .Values.zakura.persistentVolumeClaimRetentionPolicy | trim) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   {{- include "zcash-stack.updateStrategy" .Values.zakura | nindent 2 }}
   selector:
     matchLabels:
@@ -196,4 +199,5 @@ spec:
       {{- if .Values.zakura.storageClassName }}
       storageClassName: {{ .Values.zakura.storageClassName }}
       {{- end }}
+      {{- include "zcash-stack.pvcDataSource" .Values.zakura | nindent 6 }}
 {{- end }}

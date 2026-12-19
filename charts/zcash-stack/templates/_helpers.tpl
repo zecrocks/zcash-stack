@@ -419,3 +419,24 @@ priorityClassName: {{ . }}
 terminationGracePeriodSeconds: {{ . }}
 {{- end }}
 {{- end }}
+
+{{- define "zcash-stack.pvcRetention" -}}
+{{- with . }}
+persistentVolumeClaimRetentionPolicy:
+  whenDeleted: {{ .whenDeleted | default "Retain" }}
+  whenScaled: {{ .whenScaled | default "Retain" }}
+{{- end }}
+{{- end -}}
+
+{{- define "zcash-stack.pvcDataSource" -}}
+{{- $initSnapshot := .initSnapshot | default dict -}}
+{{- with .volumes.data.dataSource -}}
+{{- if $initSnapshot.enabled -}}
+{{- fail "volumes.data.dataSource and initSnapshot.enabled cannot be used together" -}}
+{{- end }}
+dataSource:
+  apiGroup: {{ ternary .apiGroup "snapshot.storage.k8s.io" (hasKey . "apiGroup") | quote }}
+  kind: {{ .kind | default "VolumeSnapshot" }}
+  name: {{ required "volumes.data.dataSource.name is required" .name | quote }}
+{{- end }}
+{{- end -}}

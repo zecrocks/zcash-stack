@@ -9,6 +9,9 @@ spec:
   replicas: {{ .Values.lightwalletd.replicas }}
   podManagementPolicy: {{ .Values.lightwalletd.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.lightwalletd.minReadySeconds | default 0 }}
+  {{- with (include "zcash-stack.pvcRetention" .Values.lightwalletd.persistentVolumeClaimRetentionPolicy | trim) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   {{- include "zcash-stack.updateStrategy" .Values.lightwalletd | nindent 2 }}
   selector:
     matchLabels:
@@ -156,4 +159,5 @@ spec:
       {{- if .Values.lightwalletd.storageClassName }}
       storageClassName: {{ .Values.lightwalletd.storageClassName }}
       {{- end }}
+      {{- include "zcash-stack.pvcDataSource" .Values.lightwalletd | nindent 6 }}
 {{- end }}

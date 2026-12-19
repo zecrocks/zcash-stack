@@ -1,0 +1,11 @@
+# Disposable Hyperdisk Balanced volumes. Deleting the PVC deletes the disk.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: zcash-hyperdisk-sandbox
+provisioner: pd.csi.storage.gke.io
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Delete
+parameters:
+  type: hyperdisk-balanced

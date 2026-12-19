@@ -10,6 +10,9 @@ spec:
   replicas: {{ .Values.zaino.replicas }}
   podManagementPolicy: {{ .Values.zaino.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zaino.minReadySeconds | default 0 }}
+  {{- with (include "zcash-stack.pvcRetention" .Values.zaino.persistentVolumeClaimRetentionPolicy | trim) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   {{- include "zcash-stack.updateStrategy" .Values.zaino | nindent 2 }}
   selector:
     matchLabels:
@@ -151,4 +154,5 @@ spec:
       {{- if .Values.zaino.storageClassName }}
       storageClassName: {{ .Values.zaino.storageClassName }}
       {{- end }}
+      {{- include "zcash-stack.pvcDataSource" .Values.zaino | nindent 6 }}
 {{- end }}
