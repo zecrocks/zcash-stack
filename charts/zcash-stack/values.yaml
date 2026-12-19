@@ -98,9 +98,11 @@ zebra:
 
   # "" uses the cluster default StorageClass. Immutable on an existing StatefulSet.
   storageClassName: ""
+  persistentVolumeClaimRetentionPolicy: {}
   volumes:
     data:
       size: 500Gi
+      dataSource: {}
 
   service:
     type: ClusterIP
@@ -253,9 +255,11 @@ zakura:
 
   # "" uses the cluster default StorageClass. Immutable on an existing StatefulSet.
   storageClassName: ""
+  persistentVolumeClaimRetentionPolicy: {}
   volumes:
     data:
       size: 600Gi
+      dataSource: {}
 
   service:
     type: ClusterIP
@@ -373,9 +377,11 @@ lightwalletd:
   additionalArgs: []
 
   storageClassName: ""
+  persistentVolumeClaimRetentionPolicy: {}
   volumes:
     data:
       size: 40Gi
+      dataSource: {}
 
   service:
     type: ClusterIP
@@ -537,10 +543,12 @@ zaino:
     whenUnsatisfiable: ScheduleAnyway
 
   storageClassName: ""
+  persistentVolumeClaimRetentionPolicy: {}
   volumes:
     data:
       # mainnet lightclient index is ~36GiB, full ~59GiB
       size: 80Gi
+      dataSource: {}
 
   service:
     type: ClusterIP
@@ -806,10 +814,12 @@ zecd:
   nodeSelector: {}
 
   storageClassName: ""
+  persistentVolumeClaimRetentionPolicy: {}
   volumes:
     data:
       # Light client: wallet DB + identity only, no chain index.
       size: 10Gi
+      dataSource: {}
 
   service:
     type: ClusterIP

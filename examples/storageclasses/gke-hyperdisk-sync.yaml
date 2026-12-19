@@ -1,0 +1,13 @@
+# Hyperdisk Balanced for initial chain sync on a compatible machine series.
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: zcash-hyperdisk-sync
+provisioner: pd.csi.storage.gke.io
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Retain
+parameters:
+  type: hyperdisk-balanced
+  provisioned-iops-on-create: "12000"
+  provisioned-throughput-on-create: "400Mi"

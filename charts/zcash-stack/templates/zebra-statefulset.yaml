@@ -8,6 +8,9 @@ spec:
   replicas: {{ .Values.zebra.replicas }}
   podManagementPolicy: {{ .Values.zebra.podManagementPolicy | default "Parallel" }}
   minReadySeconds: {{ .Values.zebra.minReadySeconds | default 0 }}
+  {{- with (include "zcash-stack.pvcRetention" .Values.zebra.persistentVolumeClaimRetentionPolicy | trim) }}
+  {{- . | nindent 2 }}
+  {{- end }}
   {{- include "zcash-stack.updateStrategy" .Values.zebra | nindent 2 }}
   selector:
     matchLabels:
@@ -174,4 +177,5 @@ spec:
       {{- if .Values.zebra.storageClassName }}
       storageClassName: {{ .Values.zebra.storageClassName }}
       {{- end }}
+      {{- include "zcash-stack.pvcDataSource" .Values.zebra | nindent 6 }}
 {{- end }}
