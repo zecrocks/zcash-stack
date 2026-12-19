@@ -462,6 +462,11 @@ explorer:
     hash: ff583282563a566c09d004cd4bdf2f30edd32497a3a98eec40df1da130a69df9
     pullPolicy: IfNotPresent
   hostname: ""
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
   service:
     type: ClusterIP
     port: 4000
@@ -985,6 +990,11 @@ grpcweb:
   topologySpread:
     enabled: true
     whenUnsatisfiable: ScheduleAnyway
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
   image:
     repository: envoyproxy/envoy
     tag: v1.40.2
@@ -1053,6 +1063,11 @@ webzjs:
   topologySpread:
     enabled: true
     whenUnsatisfiable: ScheduleAnyway
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  priorityClassName: ""
+  # terminationGracePeriodSeconds: 60
   image:
     repository: ghcr.io/zecrocks/webzjs-wallet
     tag: a621426
