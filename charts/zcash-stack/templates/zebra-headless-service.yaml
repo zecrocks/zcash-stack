@@ -6,6 +6,9 @@ metadata:
   name: {{ .Values.zebra.name }}-service
 spec:
   clusterIP: None
+  {{- if .Values.zebra.headlessService.publishNotReadyAddresses }}
+  publishNotReadyAddresses: true
+  {{- end }}
   selector:
     app: {{ .Values.zebra.name }}
   ports:
