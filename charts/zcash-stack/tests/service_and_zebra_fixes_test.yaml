@@ -1,0 +1,172 @@
+suite: service and Zebra fixes
+templates:
+  - templates/zebra-configmap.yaml
+  - templates/zebra-statefulset.yaml
+  - templates/zebra-p2p-lb-service.yaml
+  - templates/dns-seeder-service.yaml
+  - templates/lightwalletd-service.yaml
+  - templates/zaino-service.yaml
+tests:
+  - it: renders zebra.additionalEnv
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.additionalEnv:
+        ZEBRA_MINING__MINER_ADDRESS: t27eWDgjFYJGVXmzrXeVjnb5J3uXDM9xH9v
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ZEBRA_MINING__MINER_ADDRESS
+            value: t27eWDgjFYJGVXmzrXeVjnb5J3uXDM9xH9v
+
+  - it: rejects ZEBRA_RPC__RPC_PASSWORD in zebra.additionalEnv
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.additionalEnv:
+        ZEBRA_RPC__RPC_PASSWORD: secret
+    asserts:
+      - failedTemplate:
+          errorMessage: "Zebra rejects ZEBRA_RPC__RPC_PASSWORD; mount a password file and set ZEBRA_RPC__RPC_PASSWORD_FILE instead"
+
+  - it: rejects zebra.additionalEnv collisions with p2pPublic hostIP vars
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.p2pPublic.enabled: true
+      zebra.p2pPublic.externalAddrFrom: hostIP
+      zebra.additionalEnv:
+        NODE_PUBLIC_IP: 203.0.113.10
+    asserts:
+      - failedTemplate:
+          errorMessage: "zebra.additionalEnv.NODE_PUBLIC_IP is managed by zebra.p2pPublic"
+
+  - it: rejects zebra.additionalEnv collisions with multi-replica loadBalancer POD_NAME
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.replicas: 2
+      zebra.p2pPublic.enabled: true
+      zebra.p2pPublic.externalAddrFrom: loadBalancer
+      zebra.p2pPublic.externalIP: 203.0.113.10
+      zebra.additionalEnv:
+        POD_NAME: zebra-0
+    asserts:
+      - failedTemplate:
+          errorMessage: "zebra.additionalEnv.POD_NAME is managed by zebra.p2pPublic"
+
+  - it: pins multi-replica Zebra P2P LoadBalancer to ordinal 0
+    template: templates/zebra-p2p-lb-service.yaml
+    set:
+      zebra.enabled: true
+      zebra.replicas: 2
+      zebra.p2pPublic.enabled: true
+      zebra.p2pPublic.externalAddrFrom: loadBalancer
+      zebra.p2pPublic.externalIP: 203.0.113.10
+    asserts:
+      - equal:
+          path: spec.selector["statefulset.kubernetes.io/pod-name"]
+          value: zebra-0
+
+  - it: exports ZEBRA_NETWORK__EXTERNAL_ADDR only on ordinal 0 with multiple replicas
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.replicas: 2
+      zebra.p2pPublic.enabled: true
+      zebra.p2pPublic.externalAddrFrom: loadBalancer
+      zebra.p2pPublic.externalIP: 203.0.113.10
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'if \[ "\$POD_NAME" = "zebra-0" \]; then\n  export ZEBRA_NETWORK__EXTERNAL_ADDR="203\.0\.113\.10:8233"'
+
+  - it: keeps direct ZEBRA_NETWORK__EXTERNAL_ADDR for single-replica loadBalancer
+    template: templates/zebra-statefulset.yaml
+    set:
+      zebra.enabled: true
+      zebra.replicas: 1
+      zebra.p2pPublic.enabled: true
+      zebra.p2pPublic.externalAddrFrom: loadBalancer
+      zebra.p2pPublic.externalIP: 203.0.113.10
+    asserts:
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: ["zebrad", "-c", "/etc/zebrad/zebrad.toml"]
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ZEBRA_NETWORK__EXTERNAL_ADDR
+            value: 203.0.113.10:8233
+
+  - it: omits externalTrafficPolicy for mixed ClusterIP dnsSeeder Service
+    template: templates/dns-seeder-service.yaml
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.service.type: ClusterIP
+      dnsSeeder.service.singleMixedService: true
+    asserts:
+      - notExists:
+          path: spec.externalTrafficPolicy
+
+  - it: omits externalTrafficPolicy for split ClusterIP dnsSeeder Services
+    template: templates/dns-seeder-service.yaml
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.service.type: ClusterIP
+      dnsSeeder.service.singleMixedService: false
+    asserts:
+      - hasDocuments:
+          count: 2
+      - notExists:
+          path: spec.externalTrafficPolicy
+        documentIndex: 0
+      - notExists:
+          path: spec.externalTrafficPolicy
+        documentIndex: 1
+
+  - it: keeps externalTrafficPolicy for LoadBalancer dnsSeeder Services
+    template: templates/dns-seeder-service.yaml
+    set:
+      dnsSeeder.enabled: true
+      dnsSeeder.service.type: LoadBalancer
+      dnsSeeder.service.singleMixedService: true
+    asserts:
+      - equal:
+          path: spec.externalTrafficPolicy
+          value: Cluster
+
+  - it: honors custom lightwalletd.service.port and advertises h2c
+    template: templates/lightwalletd-service.yaml
+    set:
+      lightwalletd.service.port: 9999
+    asserts:
+      - equal:
+          path: spec.ports[0].port
+          value: 9999
+      - equal:
+          path: spec.ports[0].targetPort
+          value: grpc
+      - equal:
+          path: spec.ports[0].appProtocol
+          value: kubernetes.io/h2c
+
+  - it: advertises h2c and named grpc targetPort on zaino Service
+    template: templates/zaino-service.yaml
+    set:
+      zaino.enabled: true
+    asserts:
+      - equal:
+          path: spec.ports[0].targetPort
+          value: grpc
+      - equal:
+          path: spec.ports[0].appProtocol
+          value: kubernetes.io/h2c

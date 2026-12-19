@@ -1,4 +1,9 @@
 {{- if .Values.zebra.enabled }}
+{{- $public := .Values.zebra.p2pPublic }}
+{{- $loadBalancer := and $public.enabled (eq $public.externalAddrFrom "loadBalancer") }}
+{{- $multiLB := and $loadBalancer (gt (int .Values.zebra.replicas) 1) }}
+{{- $hostIP := and $public.enabled (eq $public.externalAddrFrom "hostIP") }}
+{{- $p2pPort := ternary 18233 8233 .Values.zebra.testnet }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -74,30 +79,55 @@ spec:
       - name: zebra
         image: {{ .Values.zebra.image.repository }}:{{ .Values.zebra.image.tag }}{{ with .Values.zebra.image.hash }}@sha256:{{ . }}{{ end }}
         imagePullPolicy: {{ .Values.zebra.image.pullPolicy }}
-        {{- if and .Values.zebra.p2pPublic.enabled (eq .Values.zebra.p2pPublic.externalAddrFrom "nodeExternalIP") }}
+        {{- if and $public.enabled (eq $public.externalAddrFrom "nodeExternalIP") }}
         # Advertise the detected public IP:P2P-port so peers can dial in.
         command: ["/bin/sh", "-c"]
         args:
           - |
-            export ZEBRA_NETWORK__EXTERNAL_ADDR="$(cat /shared/pubip):{{ if .Values.zebra.testnet }}18233{{ else }}8233{{ end }}"
+            export ZEBRA_NETWORK__EXTERNAL_ADDR="$(cat /shared/pubip):{{ $p2pPort }}"
+            exec zebrad -c /etc/zebrad/zebrad.toml
+        {{- else if $multiLB }}
+        # Only ordinal 0 sits behind the LoadBalancer Service (see zebra-p2p-lb-service.yaml).
+        command: ["/bin/sh", "-c"]
+        args:
+          - |
+            if [ "$POD_NAME" = {{ printf "%s-0" .Values.zebra.name | quote }} ]; then
+              export ZEBRA_NETWORK__EXTERNAL_ADDR={{ printf "%s:%d" (required "zebra.p2pPublic.externalIP is required when externalAddrFrom=loadBalancer" $public.externalIP) $p2pPort | quote }}
+            fi
             exec zebrad -c /etc/zebrad/zebrad.toml
         {{- else }}
         command: ["zebrad", "-c", "/etc/zebrad/zebrad.toml"]
         args: []
         {{- end }}
-        {{- if and .Values.zebra.p2pPublic.enabled (eq .Values.zebra.p2pPublic.externalAddrFrom "hostIP") }}
+        {{- if or $hostIP $loadBalancer .Values.zebra.additionalEnv }}
         env:
+        {{- if $hostIP }}
         - name: NODE_PUBLIC_IP
           valueFrom:
             fieldRef:
               fieldPath: status.hostIP
         - name: ZEBRA_NETWORK__EXTERNAL_ADDR
-          value: "$(NODE_PUBLIC_IP):{{ if .Values.zebra.testnet }}18233{{ else }}8233{{ end }}"
-        {{- else if and .Values.zebra.p2pPublic.enabled (eq .Values.zebra.p2pPublic.externalAddrFrom "loadBalancer") }}
+          value: "$(NODE_PUBLIC_IP):{{ $p2pPort }}"
+        {{- else if $multiLB }}
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        {{- else if $loadBalancer }}
         # Advertise the LoadBalancer IP (see zebra-p2p-lb-service.yaml).
-        env:
         - name: ZEBRA_NETWORK__EXTERNAL_ADDR
-          value: "{{ required "zebra.p2pPublic.externalIP is required when externalAddrFrom=loadBalancer" .Values.zebra.p2pPublic.externalIP }}:{{ if .Values.zebra.testnet }}18233{{ else }}8233{{ end }}"
+          value: {{ printf "%s:%d" (required "zebra.p2pPublic.externalIP is required when externalAddrFrom=loadBalancer" $public.externalIP) $p2pPort | quote }}
+        {{- end }}
+        {{- range $name, $value := .Values.zebra.additionalEnv }}
+        {{- if eq $name "ZEBRA_RPC__RPC_PASSWORD" }}
+        {{- fail "Zebra rejects ZEBRA_RPC__RPC_PASSWORD; mount a password file and set ZEBRA_RPC__RPC_PASSWORD_FILE instead" }}
+        {{- end }}
+        {{- if or (and (or $hostIP $loadBalancer) (eq $name "ZEBRA_NETWORK__EXTERNAL_ADDR")) (and $hostIP (eq $name "NODE_PUBLIC_IP")) (and $multiLB (eq $name "POD_NAME")) }}
+        {{- fail (printf "zebra.additionalEnv.%s is managed by zebra.p2pPublic" $name) }}
+        {{- end }}
+        - name: {{ $name }}
+          value: {{ $value | toString | quote }}
+        {{- end }}
         {{- end }}
         ports:
         - containerPort: {{ if .Values.zebra.testnet }}18232{{ else }}8232{{ end }}
