@@ -790,8 +790,8 @@ zecd:
   defaultWallet: default
   image:
     repository: ghcr.io/zecrocks/zecd
-    tag: "0.11.0-rc1"
-    hash: 37ad8a80db6e68931e172eb828066c8948c06404b081943955b00c9febf17e29
+    tag: "0.11.0"
+    hash: c96609baa25c6a47184b6b3f6b52d9981ae1cf4baf0acd95c044c2ac4ed20214
     pullPolicy: IfNotPresent
 
   replicas: 1
